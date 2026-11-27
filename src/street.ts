@@ -1,7 +1,8 @@
 import * as T from 'three'
 import area from './area.json'
 import { canvasTexture, facade, randomSeed, type Style } from './facade'
-import { attachFacadePhoto, facadePhotos } from './facade-photos'
+import { buildingElevation } from './elevations'
+import { modelFacade } from './model-facade'
 
 type P = number[]
 type Footprint = { rings: P[][]; bounds: number[] }
@@ -65,6 +66,36 @@ function carve(rings:P[][]) {
     if(i>0)shape.holes.push(path)
   }
   return shape
+}
+
+function buildingShell(rings:P[][], height:number, modeledEdges:[P,P][]) {
+  const shell=new T.ExtrudeGeometry(carve(rings),{depth:height,bevelEnabled:false,curveSegments:1})
+  shell.rotateX(-Math.PI/2)
+  if(!modeledEdges.length)return shell
+
+  // Remove the original flat side of each reconstructed wall so the openings can be recessed.
+  const edges=modeledEdges.map(([from,to])=>{
+    const length=Math.hypot(to[0]-from[0],to[1]-from[1])
+    return {from,length,dx:(to[0]-from[0])/length,dz:(to[1]-from[1])/length}
+  })
+  const position=shell.getAttribute('position')
+  const [caps,sides]=shell.groups
+  const indices=Array.from({length:caps.count},(_,i)=>caps.start+i)
+  for(let i=sides.start;i<sides.start+sides.count;i+=3){
+    const x=(position.getX(i)+position.getX(i+1)+position.getX(i+2))/3
+    const z=(position.getZ(i)+position.getZ(i+1)+position.getZ(i+2))/3
+    const replaced=edges.some(({from,length,dx,dz})=>{
+      const localX=x-from[0],localZ=z-from[1]
+      const along=localX*dx+localZ*dz
+      return along>0&&along<length&&Math.abs(localX*dz-localZ*dx)<.19
+    })
+    if(!replaced)indices.push(i,i+1,i+2)
+  }
+  shell.setIndex(indices)
+  shell.clearGroups()
+  shell.addGroup(0,caps.count,0)
+  shell.addGroup(caps.count,indices.length-caps.count,1)
+  return shell
 }
 
 function surface(kind:'asphalt'|'pavement'|'grass') {
@@ -224,7 +255,7 @@ export function createStreet(){
     ribbon(line,grass,.72,.153,-5.35,.31)
   }
 
-  // OSM footprints anchor the walls. Heights and surfaces without photographs are modelled estimates.
+  // OSM footprints anchor the walls. Drawings and photographs provide the facade elevations.
   for(const [index,building] of area.buildings.entries()){
     const rings=building.rings
     const main=simplify(rings[0])
@@ -232,11 +263,13 @@ export function createStreet(){
     footprint.push({rings,bounds:[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)]})
     const individual=styles[building.id]
     const style=individual || patterns[index%patterns.length]
-    const height=building.levels*(building.levels>5?3.34:3.55)+.8
-    const wall=standard(style.stone)
-    const walls=new T.ExtrudeGeometry(carve(rings),{ depth:height,bevelEnabled:false,curveSegments:1 })
-    walls.rotateX(-Math.PI/2)
-    const shell=new T.Mesh(walls,[roofs,wall])
+    const elevations=main.map((_,edge)=>buildingElevation(building.id,edge))
+    const reference=elevations.find(elevation=>elevation!==undefined)
+    const height=reference?.height??(building.levels*(building.levels>5?3.34:3.55)+.8)
+    const modeledEdges:[P,P][]=[]
+    for(let n=1;n<main.length;n++)if(elevations[n])modeledEdges.push([main[n-1],main[n]])
+    const wall=standard(reference?.palette.wall??style.stone)
+    const shell=new T.Mesh(buildingShell(rings,height,modeledEdges),[roofs,wall])
     shell.position.y=.08
     scene.add(shell)
     const leftOut=ringArea(main)<0
@@ -249,40 +282,33 @@ export function createStreet(){
       const facing=leftOut?1:-1
       const nx=-dz/len*facing,nz=dx/len*facing
       const x=(from[0]+to[0])/2,z=(from[1]+to[1])/2
+      const angle=Math.atan2(-dz,dx)+(leftOut?0:Math.PI)
+      const elevation=elevations[n]
+      if(elevation){
+        const model=modelFacade(len,elevation)
+        model.position.set(x,.08,z)
+        model.rotation.y=angle
+        scene.add(model)
+        continue
+      }
       const front=Math.abs(x)<22 && Math.sign(nx)===Math.sign(mainX(z)-x) && Math.abs(nx)>.34
       const corner=Math.abs(z)<20&&Math.abs(x)<87&&Math.sign(nz)===-Math.sign(z)&&Math.abs(nz)>.55
       const innerGarden=z>110 && z<159 && x>-94 && x<-17 && ((nx>.18)||Math.abs(nz)>.48)
       const middle=Math.abs(x)<27 && z>137 && z<201 && Math.abs(nx)>.5
       if(!(front||corner||innerGarden||middle))continue
-      const angle=Math.atan2(-dz,dx)+(leftOut?0:Math.PI)
       const entrance=(front||corner)&&len>11
       const finish=innerGarden&&individual ? {...style,ornate:true,arched:true} : style
-      const photo=facadePhotos[building.id]?.[n]
       const board=facade(finish,len,height,building.levels,index*36+n+311,entrance)
       const face=new T.Mesh(new T.PlaneGeometry(len,height),new T.MeshStandardMaterial({map:board,roughness:.94}))
-      // A simplified photo wall must clear the unsimplified OSM outline (0.17 m tolerance).
-      const offset=photo?.19:.016
-      face.position.set(x+nx*offset,height/2+.081,z+nz*offset)
+      face.position.set(x+nx*.016,height/2+.081,z+nz*.016)
       face.rotation.y=angle
       scene.add(face)
-      if(photo) attachFacadePhoto(face,photo)
       cube(scene,trim,len,.18,.25,x+nx*.074,height-.27,z+nz*.074,angle)
       cube(scene,roofs,len,.11,.32,x+nx*.09,height-.15,z+nz*.09,angle)
-      if(!photo) cube(scene,baseStone,len,.11,.12,x+nx*.06,.74,z+nz*.06,angle)
-      if(individual&&height>12&&!photo){
+      cube(scene,baseStone,len,.11,.12,x+nx*.06,.74,z+nz*.06,angle)
+      if(individual&&height>12){
         const ledge=(height-1.1)/building.levels
         cube(scene,trim,len,.095,.19,x+nx*.061,ledge+.12,z+nz*.061,angle)
-        if(len>16&& front && building.id==='relation/1399848'){
-          for(const shift of [-.24,.22]){
-            const px=x+dx*shift,pz=z+dz*shift
-            const width=Math.min(3.25,len*.16)
-            cube(scene,trim,width,.17,1.08,px+nx*.33,8.55,pz+nz*.33,angle)
-            cube(scene,iron,width,.06,.06,px+nx*.86,9.48,pz+nz*.86,angle)
-            for(let k=-width/2+.12;k<width/2;k+=.19){
-              cube(scene,iron,.026,.85,.028,px+dx/len*k+nx*.86,9.025,pz+dz/len*k+nz*.86,angle)
-            }
-          }
-        }
       }
     }
   }
