@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d5d9d6">
+<meta name="description" content="Найди по приметам, где сделан снимок, и повтори кадр на Моховой улице.">
+<title>Моховая — снимок без адреса</title>
+</head>
+<body>
+<div id="scene"></div>
+<main>
+  <header><span class="street-name">МОХОВАЯ</span><span id="location">Петербург · 1990-е</span></header>
+  <section id="intro" class="overlay">
+    <div class="panel">
+      <p class="eyebrow">Петербург · 1990-е</p>
+      <h1>Моховая</h1>
+      <p>В конверте из фотолаборатории остался снимок без адреса. Найди место на Моховой и повтори кадр.</p>
+      <div class="buttons"><button type="button" class="primary" id="start-quest">Начать квест</button><button type="button" id="start">Начать прогулку</button><button type="button" id="start-gate">Сразу к воротам</button></div>
+      <p class="small">WASD — ходьба · мышь — обзор · Esc — меню</p>
+      <p class="small sources"><a href="https://pastvu.com/p/1600143" target="_blank" rel="noopener noreferrer">Фото улицы, 1991</a><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Контуры © OpenStreetMap</a></p>
+    </div>
+  </section>
+  <section id="pause-panel" class="overlay" hidden>
+    <div class="panel">
+      <h2>Пауза</h2>
+      <p class="small">Для обзора с клавиатуры используй ← → и Page Up / Page Down.</p>
+      <div class="buttons"><button type="button" class="primary" id="resume">Продолжить</button></div>
+      <div class="buttons" id="walk-shortcuts"><button type="button" id="to-crossing">У Пестеля</button><button type="button" id="to-gate">У ворот</button></div>
+      <div class="buttons"><button type="button" id="to-menu">В главное меню</button></div>
+    </div>
+  </section>
+  <section id="reference-panel" class="overlay" hidden>
+    <div class="panel">
+      <p class="eyebrow">ДОМ №27–29</p>
+      <h2>Ворота и парадный двор</h2>
+      <p>Позади решётки дом отступает от красной линии. Изгиб верхней перекладины и рисунок завитков видны на архивных кадрах.</p>
+      <p class="reference-links"><a href="https://russiainphoto.ru/photos/227241/" target="_blank" rel="noopener noreferrer">Вид из двора, 1993</a><a href="https://pastvu.com/p/1431401" target="_blank" rel="noopener noreferrer">Рисунок ограды, 1993</a></p>
+      <button type="button" class="primary" id="back">Вернуться на улицу</button>
+    </div>
+  </section>
+  <section id="note-panel" class="overlay" aria-labelledby="note-title" hidden>
+    <div class="panel field-note">
+      <p class="eyebrow">Фотолаборатория</p>
+      <h2 id="note-title">Снимок без адреса</h2>
+      <p>В журнале осталась запись от фотографа.</p>
+      <blockquote>«От Пестеля иди на юг. Справа ограда с завитками, над воротами — два фонаря. Дом стоит в глубине двора».</blockquote>
+      <p id="note-task">Найди место и сверь номер на табличке.</p>
+      <button type="button" id="close-note" class="primary">Выйти на улицу</button>
+    </div>
+  </section>
+  <section id="address-panel" class="overlay" aria-labelledby="address-title" hidden>
+    <div class="panel">
+      <p class="eyebrow">Подпись к фотографии</p>
+      <h2 id="address-title">Какой номер у дома?</h2>
+      <p>Сверь подпись с номером на табличке у ворот.</p>
+      <div class="buttons choices">
+        <button type="button" data-address="25/17">25/17</button>
+        <button type="button" data-address="26">26</button>
+        <button type="button" data-address="27–29">27–29</button>
+      </div>
+      <p id="address-feedback" class="small" role="status" hidden></p>
+      <button type="button" id="close-address" class="small">Посмотреть ещё раз</button>
+    </div>
+  </section>
+  <section id="complete-panel" class="overlay" aria-labelledby="complete-title" hidden>
+    <div class="panel field-note">
+      <p class="eyebrow">Фотография подписана</p>
+      <h2 id="complete-title">Моховая, 27–29</h2>
+      <p>На снимке обе створки, каменные столбы и двор за решёткой. Теперь отпечаток можно вернуть в архив.</p>
+      <img id="photo-print" alt="Сделанный в игре кадр ворот и двора" width="640" height="400" hidden>
+      <p class="reference-links"><a href="https://russiainphoto.ru/photos/227241/" target="_blank" rel="noopener noreferrer">Сравнить с архивным кадром</a></p>
+      <div class="buttons"><button type="button" class="primary" id="restart">Сыграть ещё раз</button><button type="button" id="free-walk">Погулять по улице</button></div>
+    </div>
+  </section>
+  <section id="error" class="overlay" hidden><div class="panel"><h2>Не удалось открыть 3D</h2><p>Для прогулки нужен настольный браузер с WebGL 2.</p></div></section>
+  <div id="hud" hidden>
+    <span class="dot" aria-hidden="true"></span>
+    <div id="viewfinder" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
+    <p id="direction" aria-live="polite">Дойди до ворот дома №27–29. Они справа по ходу.</p>
+    <div class="keys"><span>WASD</span> ходьба <span>мышь</span> обзор <span id="notebook-key" hidden><b>J</b> записка</span> <span>Esc</span> меню</div>
+  </div>
+</main>
+<script type="module" src="/main.ts"></script>
+</body>
+</html>

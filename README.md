@@ -4,7 +4,7 @@
 
 ## Запуск
 
-Нужен настольный браузер с WebGL 2. Скачай [автономный HTML](play/mokhovaya-quest.html) кнопкой **Download raw file** в GitHub и открой его в браузере.
+Открой [игру на GitHub Pages](https://djrozzo-glitch.github.io/spb-quest/) в настольном браузере с WebGL 2. Для игры без интернета скачай [автономный HTML](play/mokhovaya-quest.html) кнопкой **Download raw file** в GitHub.
 
 Для разработки нужен Node.js 20.19+ или 22.12+.
 
@@ -13,7 +13,9 @@ npm ci
 npm run dev
 ```
 
-`npm run build` проверяет TypeScript и собирает статическую версию в `dist`. `npm run build:offline` пересобирает автономный HTML.
+`npm run build` проверяет TypeScript и собирает статическую версию в `dist`. HTML-шаблон игры находится в `src/index.html`.
+
+GitHub Pages публикует корень ветки `main`. После изменений в игре выполни `npm run build:offline` и добавь в коммит сгенерированные `index.html` и `play/mokhovaya-quest.html` вместе с исходниками.
 
 ## Управление
 
