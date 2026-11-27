@@ -1,6 +1,7 @@
 import * as T from 'three'
 import area from './area.json'
 import { canvasTexture, facade, randomSeed, type Style } from './facade'
+import { attachFacadePhoto, facadePhotos } from './facade-photos'
 
 type P = number[]
 type Footprint = { rings: P[][]; bounds: number[] }
@@ -223,7 +224,7 @@ export function createStreet(){
     ribbon(line,grass,.72,.153,-5.35,.31)
   }
 
-  // Facade placements use OSM footprints; cornices, fenestration and height are modelled estimates.
+  // OSM footprints anchor the walls. Heights and surfaces without photographs are modelled estimates.
   for(const [index,building] of area.buildings.entries()){
     const rings=building.rings
     const main=simplify(rings[0])
@@ -256,15 +257,19 @@ export function createStreet(){
       const angle=Math.atan2(-dz,dx)+(leftOut?0:Math.PI)
       const entrance=(front||corner)&&len>11
       const finish=innerGarden&&individual ? {...style,ornate:true,arched:true} : style
+      const photo=facadePhotos[building.id]?.[n]
       const board=facade(finish,len,height,building.levels,index*36+n+311,entrance)
       const face=new T.Mesh(new T.PlaneGeometry(len,height),new T.MeshStandardMaterial({map:board,roughness:.94}))
-      face.position.set(x+nx*.016,height/2+.081,z+nz*.016)
+      // A simplified photo wall must clear the unsimplified OSM outline (0.17 m tolerance).
+      const offset=photo?.19:.016
+      face.position.set(x+nx*offset,height/2+.081,z+nz*offset)
       face.rotation.y=angle
       scene.add(face)
+      if(photo) attachFacadePhoto(face,photo)
       cube(scene,trim,len,.18,.25,x+nx*.074,height-.27,z+nz*.074,angle)
       cube(scene,roofs,len,.11,.32,x+nx*.09,height-.15,z+nz*.09,angle)
-      cube(scene,baseStone,len,.11,.12,x+nx*.06,.74,z+nz*.06,angle)
-      if(individual&&height>12){
+      if(!photo) cube(scene,baseStone,len,.11,.12,x+nx*.06,.74,z+nz*.06,angle)
+      if(individual&&height>12&&!photo){
         const ledge=(height-1.1)/building.levels
         cube(scene,trim,len,.095,.19,x+nx*.061,ledge+.12,z+nz*.061,angle)
         if(len>16&& front && building.id==='relation/1399848'){

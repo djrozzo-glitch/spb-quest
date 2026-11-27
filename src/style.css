@@ -6,6 +6,9 @@ header{position:absolute;z-index:3;left:clamp(16px,4.5vw,65px);top:clamp(12px,2.
 @media(max-width:560px){.overlay{align-items:end;padding:16px 16px 38px}.panel{padding:20px 18px}h1{font-size:clamp(2.9rem,13vw,4rem)}.keys{font-size:.66rem}}
 .panel h1{font-size:clamp(2.7rem,7.3vw,4.9rem)}
 .sources{display:flex;flex-wrap:wrap;gap:4px 14px}
+.photo-credits summary{cursor:pointer;color:var(--accent)}
+.photo-credits p{margin-top:8px}
+.photo-credits ul{padding-left:18px;margin:6px 0 0}
 .field-note blockquote{margin:14px 0;padding:3px 0 3px 13px;border-left:2px solid var(--accent);font:1.04rem/1.5 var(--serif);color:var(--muted)}
 .field-note>button{margin-top:14px}
 .choices button{min-width:80px}
