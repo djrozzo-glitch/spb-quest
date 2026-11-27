@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171a17" />
+    <meta name="description" content="Браузерный 3D-квест о петербургском клубе «Тоннель» в 1994 году." />
+    <title>Тоннель — саундчек</title>
+  </head>
+  <body>
+    <div id="world" aria-label="Спуск в бомбоубежище и танцпол клуба"></div>
+    <main id="interface">
+      <header class="masthead">
+        <div class="identity"><span class="identity-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>ТОННЕЛЬ<span class="identity-sub">ПЕТРОГРАДСКАЯ СТОРОНА, 1994</span></span></div>
+        <div class="actions" id="actions" hidden>
+          <button id="mute" type="button" aria-pressed="false">Звук вкл.</button>
+          <button id="pause" type="button">Пауза</button>
+        </div>
+      </header>
+      <div id="hud" hidden>
+        <div class="objective">
+          <p class="eyebrow" id="location"></p>
+          <p id="objective" aria-live="polite"></p>
+          <p id="inventory" hidden><span aria-hidden="true">+</span> Сигнальный кабель</p>
+        </div>
+        <span class="crosshair" aria-hidden="true"></span>
+        <p id="interaction" class="interaction" hidden></p>
+        <div id="subtitle" class="subtitle" aria-live="polite" hidden>
+          <p id="speaker" class="eyebrow"></p>
+          <p id="line"></p>
+        </div>
+        <p class="hud-keys"><span>WASD</span> ходьба <span>E</span> действие <span>Esc</span> пауза</p>
+      </div>
+      <section id="intro" class="overlay intro" aria-labelledby="title">
+        <div class="intro-content">
+          <p class="eyebrow"><span class="status-light"></span> До открытия</p>
+          <h1 id="title">Тон<span>нель</span></h1>
+          <p class="description">Петербург, 1994. Под сквером на Зверинской проверяют звук перед открытием дверей. В бункере играет только левая колонка.</p>
+          <button id="start" class="primary" type="button">Спуститься в клуб</button>
+          <p class="control-note">WASD или стрелки · мышь · E для действия<br>Так удобнее играть с клавиатурой и наушниками.</p>
+        </div>
+        <p class="fiction">Вымышленный эпизод. Интерьер по архивным кадрам и воспоминаниям.</p>
+      </section>
+      <section id="pause-panel" class="overlay modal" aria-labelledby="pause-title" hidden>
+        <div class="modal-content">
+          <h2 id="pause-title">Пауза</h2>
+          <p class="description">Мышь или ← → для обзора. WASD для ходьбы. E для действия.</p>
+          <button id="resume" class="primary" type="button">Продолжить</button>
+        </div>
+      </section>
+      <section id="end-panel" class="overlay modal end-panel" aria-labelledby="end-title" hidden>
+        <div class="modal-content">
+          <p class="eyebrow"><span class="status-light"></span> Левый и правый канал работают</p>
+          <h2 id="end-title">Можно открывать.</h2>
+          <p class="description">Теперь бас слышно по всему танцполу.</p>
+          <button id="restart" class="primary" type="button">Сыграть ещё раз</button>
+        </div>
+      </section>
+      <section id="error-panel" class="overlay modal" aria-labelledby="error-title" hidden>
+        <div class="modal-content">
+          <h2 id="error-title">Не удалось запустить 3D</h2>
+          <p class="description">Открой игру в браузере с поддержкой WebGL 2 и включённым аппаратным ускорением.</p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
