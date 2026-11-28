@@ -218,9 +218,6 @@ h1 {
   font-size: .86rem;
 }
 .skate-panel { border-top-color: #d9ec88; }
-.avatar-controls { margin-top: 1.25rem; padding-top: .92rem; border-top: 1px solid var(--line); }
-.avatar-controls label { display: block; margin-bottom: .45rem; font-weight: 720; }
-.avatar-controls input { font: inherit; max-width: 100%; padding-block: .24rem; }
 #skate-touch { display: none; }
 @media (max-width: 700px) {
   .skate-help { display: none; }

@@ -1,4 +1,5 @@
 import { district, extent, stages, type Point } from './district'
+import { barriers } from './street-collision'
 import { skateSpots } from './skate'
 
 export type Pose = { x: number; z: number; yaw: number }
@@ -54,14 +55,16 @@ function makeAtlas() {
       ctx.strokeStyle = '#93817d'
       ctx.lineWidth = 1.35
     } else if (line.kind === 'fence' || line.kind === 'wall' || line.kind === 'retaining_wall') {
-      ctx.strokeStyle = '#68746a'
-      ctx.lineWidth = .72
+      continue
     } else {
       ctx.strokeStyle = line.kind === 'tree_row' || line.kind === 'hedge' ? '#547061' : '#637370'
       ctx.lineWidth = line.kind === 'crossing' ? 2.1 : 1.15
     }
     path(ctx, line.points)
   }
+  ctx.strokeStyle = '#68746a'
+  ctx.lineWidth = .82
+  for (const { a, b } of barriers) path(ctx, [a, b])
   for (const building of district.buildings) {
     ctx.fillStyle = building.kind === 'train_station' ? '#ad8b5b' : '#536461'
     area(ctx, building.rings)

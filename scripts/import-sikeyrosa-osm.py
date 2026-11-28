@@ -89,6 +89,8 @@ def line_kind(t):
 
 
 def point_kind(t):
+    if t.get('barrier') in ('gate', 'lift_gate', 'swing_gate', 'entrance', 'wicket_gate'):
+        return 'gate'
     if t.get('railway') == 'subway_entrance':
         return 'metro'
     if t.get('highway') == 'bus_stop':
@@ -198,6 +200,11 @@ def main():
             entry = {'id': 'way/' + osm_id, 'kind': kind, 'points': part}
             if kind == 'road':
                 entry['width'] = render_width(t)
+            if kind in ('fence', 'wall', 'retaining_wall', 'hedge'):
+                if height := number(t.get('height')):
+                    entry['height'] = min(6, max(.25, height))
+                if fence_type := t.get('fence_type'):
+                    entry['fenceType'] = fence_type
             if name := t.get('name'):
                 entry['name'] = name
             lines.append(entry)
@@ -206,6 +213,9 @@ def main():
         t, osm_id = tags(node), node.get('id')
         if (kind := point_kind(t)) and nearby(nodes[osm_id]):
             entry = {'id': 'node/' + osm_id, 'kind': kind, 'at': nodes[osm_id]}
+            if kind == 'gate':
+                default = {'lift_gate': 3.6, 'wicket_gate': 1.45, 'entrance': 1.65}
+                entry['width'] = min(8, max(1, number(t.get('width')) or default.get(t['barrier'], 2.4)))
             if name := t.get('name'):
                 entry['name'] = name
             points.append(entry)

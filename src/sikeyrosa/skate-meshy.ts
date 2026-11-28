@@ -55,7 +55,7 @@ function turnBone(bone: T.Bone, next: T.Bone, towards: T.Vector3) {
   bone.updateWorldMatrix(false, true)
 }
 
-function groundFoot(foot: Foot, mount: T.Group, x: number, y: number, z: number, yaw: number) {
+function groundFoot(foot: Foot, mount: T.Group, actorYaw: number, x: number, y: number, z: number, yaw: number) {
   const { thigh, shin, ankle, rest } = foot
   const origin = thigh.getWorldPosition(new T.Vector3())
   const knee = shin.getWorldPosition(new T.Vector3())
@@ -68,7 +68,7 @@ function groundFoot(foot: Foot, mount: T.Group, x: number, y: number, z: number,
   direction.normalize()
   const along = (upper * upper - lower * lower + reach * reach) / (2 * reach)
   const alongWorld = mount.getWorldQuaternion(new T.Quaternion())
-  const ahead = new T.Vector3(foot.sign * .16, 0, 1).applyQuaternion(alongWorld)
+  const ahead = new T.Vector3(foot.sign * .16, 0, 1).applyAxisAngle(yAxis, actorYaw).applyQuaternion(alongWorld)
   ahead.addScaledVector(direction, -ahead.dot(direction)).normalize()
   const kneeTarget = origin.clone().addScaledVector(direction, along)
     .addScaledVector(ahead, Math.sqrt(Math.max(0, upper * upper - along * along)))
@@ -92,7 +92,9 @@ export function makeMeshyRider(gltf: GLTF) {
   centered.scale.setScalar(scale)
   centered.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
   centered.add(root)
-  mount.add(centered)
+  const pivot = new T.Group()
+  pivot.add(centered)
+  mount.add(pivot)
   mount.updateWorldMatrix(true, true)
   const bones: T.Bone[] = []
   root.traverse(object => { if (object instanceof T.Bone) bones.push(object) })
@@ -148,13 +150,15 @@ export function makeMeshyRider(gltf: GLTF) {
       walk.setEffectiveWeight(somersault ? 0 : pushWeight * (1 - runWeight))
       run.setEffectiveWeight(somersault ? 0 : pushWeight * runWeight)
       backflip.setEffectiveWeight(somersault ? 1 : 0)
-      const turnForFlip = somersault ? steady(board.airTime, 0, .20) * (1 - steady(board.airTime, .68, .91)) : 0
-      mount.rotation.y = Math.PI / 2 + Math.PI * .34 * turnForFlip
+      const airtime = Math.min(1, board.airTime / board.flightTime)
+      const turnForFlip = somersault ? steady(airtime, 0, .21) * (1 - steady(airtime, .73, 1)) : 0
+      const heading = somersault ? Math.PI * .34 * turnForFlip : Math.PI / 2 * pushWeight
+      pivot.rotation.y = heading
       const phase = clock * (.81 + runWeight * .51) % 1
       walk.time = phase * walk.getClip().duration
       run.time = phase * run.getClip().duration
       balance.time = clock % balance.getClip().duration
-      backflip.time = T.MathUtils.lerp(takeoff, touchdown, Math.min(1, board.airTime / .90))
+      backflip.time = T.MathUtils.lerp(takeoff, touchdown, airtime)
       mixer.update(0)
       if (somersault) {
         hips.position.x = restHips.x
@@ -163,7 +167,7 @@ export function makeMeshyRider(gltf: GLTF) {
         return
       }
 
-      const tuck = board.air ? Math.sin(Math.min(1, board.airTime / .67) * Math.PI) : 0
+      const tuck = board.air ? Math.sin(airtime * Math.PI) : 0
       hips.position.x = restHips.x * .5 + (board.steer * 2.6)
       hips.position.y = restHips.y - 12 - tuck * 9 + (hips.position.y - restHips.y) * .25
       hips.position.z = restHips.z - 2.9
@@ -177,7 +181,8 @@ export function makeMeshyRider(gltf: GLTF) {
         const recover = steady(phase, .61, .88) * stride
         const toeX = .218 * foot.sign - .32 * swing * stride
         const toeY = foot.sole + .055 * tuck - .106 * offDeck + .14 * recover
-        groundFoot(foot, mount, toeX, toeY, -.052 + offDeck * .25, back ? -.17 : .34)
+        const toeYaw = back ? -.17 + stride * 1.18 : .34 + pushWeight * .57
+        groundFoot(foot, mount, heading, toeX, toeY, -.052 + offDeck * .25, toeYaw)
       }
     },
   }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { isBlocked, spawn, stages, type Stage } from './district'
+import { spawn, stages, type Stage } from './district'
 import { tales, type Tale } from './folklore'
 import { streetAudio } from './street-audio'
 import { districtMap } from './map'
@@ -7,6 +7,7 @@ import { playTape } from './tape'
 import { buildWorld } from './world'
 import { skateSpots, startSkate, updateSkate, type SkateInput } from './skate'
 import { skateView } from './skate-view'
+import { mappedCollision, type Blocked } from './street-collision'
 import './style.css'
 
 const get = <Element extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as Element
@@ -14,9 +15,6 @@ const sceneView = get('view')
 const hud = get('hud')
 const rideHud = get('skate-hud')
 const rideMini = get<HTMLCanvasElement>('skate-minimap')
-const modelInput = get<HTMLInputElement>('skate-file')
-const modelStatus = get('skate-file-status')
-const modelActions = get('avatar-actions')
 const walkingMap = get<HTMLCanvasElement>('street-map')
 const minimap = get<HTMLCanvasElement>('minimap')
 const chart = get<HTMLCanvasElement>('map-canvas')
@@ -43,15 +41,16 @@ camera.rotation.order = 'YXZ'
 const player = { x: spawn[0], y: 1.66, z: spawn[1], yaw: Math.PI / 2, pitch: -.055 }
 let renderer: T.WebGLRenderer | undefined
 let world: ReturnType<typeof buildWorld> | undefined
+const isBlocked: Blocked = (x, z, y, radius) => (world?.blocked ?? mappedCollision)(x, z, y, radius)
 let rideView: ReturnType<typeof skateView> | undefined
 let skating = false
+let redrawSkate = true
 let board = startSkate()
 let spotIndex = 0
 let pendingTrick: SkateInput['action']
 let orbit = .21
 let shownTrick: typeof board.last = null
 let trickUntil = 0
-let modelRequest = 0
 let webglAvailable = false
 let overhead = false
 let mode: Mode = 'intro'
@@ -73,7 +72,7 @@ function setView(chooseMap: boolean) {
   switchView.setAttribute('aria-pressed', String(overhead))
   notice.hidden = webglAvailable
   get('reticle').hidden = overhead
-  modelInput.disabled = !webglAvailable
+  redrawSkate = true
   nextMap = 0
 }
 
@@ -81,6 +80,7 @@ function resize() {
   camera.aspect = Math.max(1, sceneView.clientWidth) / Math.max(1, sceneView.clientHeight)
   camera.updateProjectionMatrix()
   renderer?.setSize(sceneView.clientWidth, sceneView.clientHeight, false)
+  redrawSkate = true
   nextMap = 0
 }
 
@@ -90,7 +90,7 @@ try {
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.19
   world = buildWorld()
-  rideView = skateView(world.scene, world.skatePavement)
+  rideView = skateView(world.scene, world.skatePavement, world.blocked)
   sceneView.prepend(renderer.domElement)
   renderer.domElement.setAttribute('aria-label', 'Трёхмерный вид улицы')
   renderer.domElement.addEventListener('webglcontextlost', event => {
@@ -157,6 +157,7 @@ function refreshObjective() {
 
 function screen(next: Mode) {
   mode = next
+  redrawSkate = true
   ambience.walk(mode === 'walk')
   held.clear()
   drag = undefined
@@ -198,7 +199,7 @@ function resetRide(index: number, restart = false) {
 
 function beginRide() {
   toggleSkate(true)
-  void rideView?.loadDefault()
+  void rideView?.loadDefault().then(() => { redrawSkate = true })
   if (webglAvailable) setView(false)
   resetRide(0, true)
   screen('skate')
@@ -382,32 +383,6 @@ get('skate-spots').replaceChildren(...skateSpots.map((spot, index) => {
   button.onclick = () => { resetRide(index); screen('skate') }
   return button
 }))
-modelInput.onchange = async () => {
-  const file = modelInput.files?.[0]
-  modelInput.value = ''
-  if (!file || !rideView) return
-  const request = ++modelRequest
-  modelStatus.textContent = 'Открываю модель…'
-  try {
-    if (await rideView.avatar.load(file) && request === modelRequest) {
-      modelActions.hidden = false
-      modelStatus.textContent = 'Модель на доске · ' + file.name
-    }
-  } catch (error) {
-    if (request === modelRequest) {
-      const message = error instanceof Error ? error.message : ''
-      modelStatus.textContent = /[а-яё]/i.test(message) ? message : 'Не удалось открыть модель. Проверь экспорт GLB со встроенными текстурами.'
-    }
-  }
-}
-get('skate-rotate').onclick = () => rideView?.avatar.rotate()
-get('skate-default').onclick = () => {
-  modelRequest++
-  rideView?.avatar.reset()
-  modelActions.hidden = true
-  modelStatus.textContent = 'Основной герой снова на доске.'
-}
-
 const listen = get<HTMLButtonElement>('listen')
 listen.onclick = async () => {
   listen.disabled = true
@@ -519,7 +494,7 @@ function rideFrame(delta: number) {
     brake: held.has('KeyS') || held.has('ArrowDown'),
     steer: Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft')),
     action: pendingTrick,
-  }, delta)
+  }, delta, isBlocked)
   pendingTrick = undefined
 }
 
@@ -543,14 +518,15 @@ function animate(now: number) {
   if (mode === 'walk') move(delta)
   if (mode === 'skate') rideFrame(delta)
   const pose = skating ? board : player
-  if (renderer && world && !overhead && webglAvailable) {
-    if (skating) rideView?.render(camera, board, orbit, delta)
+  if (renderer && world && !overhead && webglAvailable && (!skating || mode === 'skate' || redrawSkate)) {
+    if (skating) rideView?.render(camera, board, orbit, mode === 'skate' ? delta : 0)
     else {
       camera.position.set(player.x, player.y, player.z)
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
     }
     world.update(pose, now / 1000)
     renderer.render(world.scene, camera)
+    redrawSkate = false
   }
   if (now >= nextMap) {
     if (mode === 'walk') {

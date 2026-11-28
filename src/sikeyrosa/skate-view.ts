@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { canvasTexture } from '../facade'
-import { isBlocked } from './district'
+import type { Blocked } from './street-collision'
 import { makeAvatar } from './skate-avatar'
 import { fitMeshyDeck, loadMeshyDeck } from './skate-meshy'
 import { skateSpots, type Bank, type Skate } from './skate'
@@ -67,7 +67,7 @@ function parkBanks(park: T.Group, bank: Bank, plywood: T.Material, frame: T.Mate
   }
 }
 
-export function skateView(scene: T.Scene, pavement: T.Material) {
+export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked) {
   const root = new T.Group()
   root.visible = false
   scene.add(root)
@@ -140,14 +140,17 @@ export function skateView(scene: T.Scene, pavement: T.Material) {
     const distance = 4.1 + board.speed * .115
     const mx = Math.sin(direction), mz = Math.cos(direction)
     let reach = 1
-    for (let t = .22; t <= 1; t += .19) {
-      if (isBlocked(board.x + mx * distance * t, board.z + mz * distance * t)) {
-        reach = Math.max(.25, t - .12)
+    const rise = 2.36 + board.speed * .055
+    for (let sample = 1; sample <= 15; sample++) {
+      const t = sample / 15
+      if (blocked(board.x + mx * distance * t, board.z + mz * distance * t, board.y + 1.12 + (rise - 1.12) * t, .19)) {
+        reach = Math.max(.06, (sample - 1) / 15)
         break
       }
     }
-    cameraPoint.set(board.x + mx * distance * reach, board.y + 2.36 + board.speed * .055, board.z + mz * distance * reach)
+    cameraPoint.set(board.x + mx * distance * reach, board.y + rise, board.z + mz * distance * reach)
     camera.position.lerp(cameraPoint, immediate ? 1 : 1 - Math.exp(-dt * 10))
+    if (blocked(camera.position.x, camera.position.z, camera.position.y, .19)) camera.position.copy(cameraPoint)
     camera.lookAt(board.x - Math.sin(direction) * 1.38, board.y + 1.02, board.z - Math.cos(direction) * 1.38)
   }
 

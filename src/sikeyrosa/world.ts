@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
+import { barriers, createStreetCollision } from './street-collision'
 import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
 import { district, extent, inArea, isBlocked, stages, type Area, type Point } from './district'
@@ -46,6 +47,7 @@ function polygon(rings: Point[][]) {
 
 export function buildWorld() {
   const scene = new T.Scene()
+  const collision = createStreetCollision()
   const background = new T.Color('#506677')
   const fog = new T.FogExp2('#506574', .0026)
   scene.background = background
@@ -171,14 +173,36 @@ export function buildWorld() {
     }
   }
 
-  function fence(a: Point, b: Point, material: T.Material, height: number, depth: number) {
+  const paintedMetal = standard('#717b74', canvasTexture(256, 64, ctx => {
+    ctx.fillStyle = '#c4c7bb'
+    ctx.fillRect(0, 0, 256, 64)
+    for (let i = 0; i < 256; i++) {
+      ctx.fillStyle = i % 8 < 2 ? '#41453d36' : i % 8 < 4 ? '#fcf8e542' : '#77796c13'
+      ctx.fillRect(i, 0, 1, 64)
+    }
+  }))
+  for (const { a, b, kind, height, thickness } of barriers) {
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz)
-    if (length < .2) return
     const angle = Math.atan2(-dz, dx)
-    box(material, (a[0] + b[0]) / 2, height * .77, (a[1] + b[1]) / 2, length, .073, depth, angle)
-    for (let t = 0; t < length; t += 1.38) {
-      const f = t / length
-      box(material, a[0] + dx * f, height * .5, a[1] + dz * f, depth, height, depth, angle)
+    const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2
+    if (kind === 'wall' || kind === 'hedge') {
+      box(kind === 'hedge' ? green : concrete, x, height / 2, z, length, height, thickness, angle)
+      if (kind === 'wall') box(concrete, x, height - .035, z, length + .015, .07, thickness + .045, angle)
+      continue
+    }
+    if (kind === 'panels') {
+      box(paintedMetal, x, height * .52, z, length, height * .88, .06, angle)
+    } else {
+      const sections = Math.max(1, Math.round(length / .26))
+      for (let i = 1; i < sections; i++) {
+        box(iron, a[0] + dx * i / sections, height * .50, a[1] + dz * i / sections, .024, height * .86, .029, angle)
+      }
+    }
+    for (const y of [height * .19, height * .96]) box(iron, x, y, z, length, .044, .081, angle)
+    const posts = Math.max(1, Math.ceil(length / 2.25))
+    for (let n = 0; n <= posts; n++) {
+      const t = n / posts
+      box(iron, a[0] + dx * t, height / 2, a[1] + dz * t, thickness, height, thickness, angle)
     }
   }
 
@@ -196,6 +220,7 @@ export function buildWorld() {
       const trunk = size * .47
       const girth = size * [.036, .053, .042][variety]
       const bark = planting.bark[variety]
+      collision.circle(x, z, girth * .50, trunk)
       instance(bark, trunkGeometry, x, trunk * .5, z, girth, trunk, girth, spin, .017)
       for (const sign of [-1, 1]) {
         const spread = sign * size * .074
@@ -458,19 +483,11 @@ export function buildWorld() {
       }
     } else if (kind === 'tree_row') {
       for (const [index, [x, z]] of points.entries()) tree(x, z, 6.2 + index % 5, buildingSeed(line.id) + index * 8191)
-    } else {
-      const solid = kind === 'wall' || kind === 'retaining_wall' || kind === 'hedge'
-      for (let i = 1; i < points.length; i++) {
-        const a = points[i - 1], b = points[i]
-        if (solid) {
-          const w = Math.hypot(b[0] - a[0], b[1] - a[1])
-          if (w > .1) box(kind === 'hedge' ? green : concrete, (a[0] + b[0]) / 2, .58, (a[1] + b[1]) / 2, w, 1.15, .33, Math.atan2(a[1] - b[1], b[0] - a[0]))
-        } else fence(a, b, iron, 1.26, .067)
-      }
     }
   }
 
   function bench(x: number, z: number) {
+    collision.box(x, z, 1.76, .49, .99)
     box(wood, x, .47, z, 1.76, .08, .43)
     box(wood, x, .84, z + .2, 1.76, .31, .065)
     for (const side of [-.65, .65]) box(iron, x + side, .24, z, .135, .48, .32)
@@ -490,6 +507,7 @@ export function buildWorld() {
     map: lampGlow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
   })
   function lamp(x: number, z: number, tall = 6.5) {
+    collision.circle(x, z, .10, tall)
     box(iron, x, tall / 2, z, .14, tall, .14)
     box(iron, x, tall - .02, z + 1, .19, .11, 2.13)
     box(lampPaint, x, tall - .06, z + 1.94, .50, .13, .34)
@@ -501,7 +519,7 @@ export function buildWorld() {
     lamp(x, z, 5.1)
   }
 
-  for (const [index, point] of district.points.entries()) {
+  for (const [index, point] of district.points.filter(point => point.kind !== 'gate').entries()) {
     const [x, z] = point.at
     if (point.kind === 'tree') tree(x, z, 5.9 + index % 6, buildingSeed(point.id))
     else if (point.kind === 'street_lamp') lamp(x, z)
@@ -511,11 +529,13 @@ export function buildWorld() {
       box(paper, x, 2.39, z, .53, .27, .14)
       if (point.kind === 'shelter' || point.name?.includes('Сикейроса')) {
         box(iron, x + 1.45, 2.33, z - 1.0, 2.85, .12, 1.30)
+        collision.box(x + 1.45, z - 1.61, 2.72, .10, 2.32)
         box(shelterGlass, x + 1.45, 1.20, z - 1.61, 2.72, 2.23, .10)
         for (const offset of [.12, 2.75]) box(iron, x + offset, 1.15, z - 1.0, .10, 2.30, .11)
         bench(x + 1.48, z - 1.27)
       }
     } else if (point.kind === 'traffic_signals') {
+      collision.circle(x, z, .10, 3.12)
       box(iron, x, 1.51, z, .11, 3.02, .11)
       box(iron, x, 2.80, z, .27, .63, .26)
       box(signalLight, x, 2.96, z + .14, .12, .12, .04)
@@ -546,6 +566,7 @@ export function buildWorld() {
   }
 
   function kiosk(x: number, z: number, title: string, color: string) {
+    collision.box(x, z, 3.15, 1.85, 2.50)
     box(kioskMetal, x, 1.19, z, 3.15, 2.38, 1.85)
     box(kioskMetal, x, 2.44, z, 3.39, .12, 2.14)
     box(shopGlass, x, 1.43, z + .93, 2.78, 1.44, .035)
@@ -576,6 +597,7 @@ export function buildWorld() {
       box(material, x + dx * Math.cos(yaw) + dz * Math.sin(yaw), y,
         z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, h, d, yaw)
     const end = van ? 2.5 : 2.02
+    collision.box(x, z, end * 2 + .14, van ? 2.06 : 1.81, van ? 1.96 : 1.40, yaw)
     part(color, 0, .64, 0, end * 2, van ? .72 : .60, van ? 1.92 : 1.64)
     const cabin = van ? 3.49 : 1.93
     part(shopGlass, -.25, van ? 1.42 : 1.07, 0, cabin, van ? .84 : .46, van ? 1.80 : 1.44)
@@ -649,7 +671,7 @@ export function buildWorld() {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const updateSpirits = buildSpirits(scene)
   return {
-    scene, markers, skatePavement: terrain.path,
+    scene, markers, skatePavement: terrain.path, blocked: collision.blocked,
     setSkating(skating: boolean) {
       if (bright === skating) return
       bright = skating

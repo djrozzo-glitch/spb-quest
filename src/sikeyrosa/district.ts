@@ -6,8 +6,8 @@ export type Building = Area & {
   name?: string; number?: string; street?: string; levels?: number; height?: number
   material?: string; colour?: string; roof?: string
 }
-export type Line = { id: string; kind: string; name?: string; points: Point[]; width?: number }
-export type MapPoint = { id: string; kind: string; at: Point; name?: string }
+export type Line = { id: string; kind: string; name?: string; points: Point[]; width?: number; height?: number; fenceType?: string }
+export type MapPoint = { id: string; kind: string; at: Point; name?: string; width?: number }
 type District = {
   retrieved: string; bounds: [number, number, number, number]
   buildings: Building[]; areas: Area[]; lines: Line[]; points: MapPoint[]

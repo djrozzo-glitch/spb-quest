@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Skate } from './skate'
 import { loadMeshyRider, makeMeshyRider } from './skate-meshy'
@@ -84,123 +83,27 @@ function placeholder(parent: T.Group) {
   }
 }
 
-function disposeModel(root: T.Object3D) {
-  const geometries = new Set<T.BufferGeometry>(), materials = new Set<T.Material>(), textures = new Set<T.Texture>()
-  root.traverse(object => {
-    if (!(object instanceof T.Mesh)) return
-    geometries.add(object.geometry)
-    for (const paint of Array.isArray(object.material) ? object.material : [object.material]) materials.add(paint)
-  })
-  for (const paint of materials) {
-    for (const value of Object.values(paint)) if (value instanceof T.Texture) textures.add(value)
-    paint.dispose()
-  }
-  for (const texture of textures) texture.dispose()
-  for (const geometry of geometries) geometry.dispose()
-}
-
-function checkGlb(bytes: ArrayBuffer) {
-  const data = new DataView(bytes)
-  if (bytes.byteLength < 20 || data.getUint32(0, true) !== 0x46546c67 || data.getUint32(4, true) !== 2 ||
-      data.getUint32(8, true) !== bytes.byteLength || data.getUint32(16, true) !== 0x4e4f534a) {
-    throw new Error('Выбери файл GLB, экспортированный из Meshy.')
-  }
-  const length = data.getUint32(12, true)
-  if (length > bytes.byteLength - 20) throw new Error('Файл модели повреждён.')
-  const assets: { images?: { uri?: string }[]; buffers?: { uri?: string }[] } =
-    JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, length)))
-  if ([...assets.images ?? [], ...assets.buffers ?? []].some(item => item.uri && !item.uri.startsWith('data:'))) {
-    throw new Error('Экспортируй GLB со встроенными текстурами.')
-  }
-}
-
 export function makeAvatar(parent: T.Group) {
   const stock = placeholder(parent)
-  const imported = new T.Group()
-  imported.rotation.y = Math.PI / 2
-  parent.add(imported)
   let builtin: ReturnType<typeof makeMeshyRider> | undefined
   let builtinLoad: Promise<void> | undefined
-  let root: T.Object3D | undefined
-  let mixer: T.AnimationMixer | undefined
-  const clips = new Map<string, T.AnimationAction>()
-  let current: T.AnimationAction | undefined
-  let revision = 0
-
-  function remove() {
-    if (!root) return
-    mixer?.stopAllAction()
-    if (mixer) mixer.uncacheRoot(mixer.getRoot())
-    imported.clear()
-    disposeModel(root)
-    root = mixer = current = undefined
-    clips.clear()
-    if (builtin) builtin.mount.visible = true
-    stock.body.visible = !builtin
-  }
 
   return {
     loadDefault() {
       builtinLoad ??= loadMeshyRider().then(gltf => {
         builtin = makeMeshyRider(gltf)
         parent.add(builtin.mount)
-        builtin.mount.visible = !root
         stock.body.visible = false
       }).catch(error => { console.warn('Built-in skater unavailable', error) })
       return builtinLoad
     },
-    async load(file: File) {
-      const request = ++revision
-      const bytes = await file.arrayBuffer()
-      checkGlb(bytes)
-      const gltf = await new GLTFLoader().parseAsync(bytes, '')
-      const model = gltf.scene
-      const bounds = new T.Box3().setFromObject(model, true)
-      const height = bounds.max.y - bounds.min.y
-      if (!Number.isFinite(height) || height < .00001) {
-        disposeModel(model)
-        throw new Error('В файле нет модели персонажа.')
-      }
-      if (request !== revision) { disposeModel(model); return false }
-      const scale = 1.72 / height
-      const center = bounds.getCenter(new T.Vector3())
-      const original = new T.Group()
-      original.add(model)
-      original.scale.setScalar(scale)
-      original.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
-      remove()
-      root = original
-      imported.add(original)
-      imported.rotation.y = Math.PI / 2
-      stock.body.visible = false
-      if (builtin) builtin.mount.visible = false
-      mixer = new T.AnimationMixer(model)
-      for (const [state, pattern] of Object.entries({ idle: /idle|stand/i, push: /push/i, roll: /skate|ride|roll/i, air: /jump|ollie/i })) {
-        const clip = gltf.animations.find(animation => pattern.test(animation.name))
-        if (clip) clips.set(state, mixer.clipAction(clip))
-      }
-      return true
-    },
-    reset() { revision++; remove() },
-    rotate() { imported.rotation.y += Math.PI / 2 },
     pose(board: Skate, time: number, delta: number) {
-      if (!root) {
-        if (builtin) builtin.pose(board, delta)
-        else {
-          stock.pose(board, time)
-          stock.body.rotation.x = board.air && board.trick === 'Сальто' ? Math.min(1, board.airTime / .90) * Math.PI * 2 : 0
-        }
-        return
+      if (builtin) {
+        builtin.pose(board, delta)
+      } else {
+        stock.pose(board, time)
+        stock.body.rotation.x = board.air && board.trick === 'Сальто' ? Math.min(1, board.airTime / board.flightTime) * Math.PI * 2 : 0
       }
-      imported.rotation.z = board.steer * .11
-      imported.position.y = board.air ? .035 : Math.sin(time * 10) * .015 * board.push
-      const action = clips.get(board.air ? 'air' : board.push > .2 ? 'push' : board.speed > .5 ? 'roll' : 'idle') ?? clips.get('idle')
-      if (action !== current) {
-        current?.fadeOut(.18)
-        action?.reset().fadeIn(.18).play()
-        current = action
-      }
-      mixer?.update(delta)
     },
   }
 }
