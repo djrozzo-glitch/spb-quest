@@ -1,10 +1,11 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
-import { district, extent, inArea, stages, type Area, type Building, type Point } from './district'
+import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
+import { district, extent, inArea, stages, type Area, type Point } from './district'
 
 type Vertex = readonly [number, number, number]
-type Batch = { vertices: number[]; uv: number[] }
+type Batch = { vertices: number[]; uv: number[]; colors: number[] }
 const boxGeometry = new T.BoxGeometry(1, 1, 1)
 const trunkGeometry = new T.CylinderGeometry(.36, .54, 1, 6)
 const canopyGeometry = new T.IcosahedronGeometry(.65, 1)
@@ -30,106 +31,6 @@ function polygon(rings: Point[][]) {
 function repeat(texture: T.Texture) {
   texture.wrapS = texture.wrapT = T.RepeatWrapping
   return texture
-}
-
-type Paint = { face: string; seam: string; edge: string; window: string; type: 'panel' | 'brick' | 'civic' | 'glass' | 'blank' }
-
-const finishes: Record<string, Paint[]> = {
-  slab: [
-    { face: '#bab9ad', seam: '#797e83', edge: '#d3cdc0', window: '#3d4b60', type: 'panel' },
-    { face: '#b6b1a2', seam: '#858177', edge: '#d3c8ae', window: '#425465', type: 'panel' },
-    { face: '#a9a89e', seam: '#717782', edge: '#c2c0ae', window: '#43516a', type: 'panel' },
-  ],
-  tower: [
-    { face: '#b4a48e', seam: '#7d827c', edge: '#c9baa3', window: '#425367', type: 'panel' },
-    { face: '#afaaad', seam: '#757587', edge: '#c8c0b0', window: '#4b5265', type: 'panel' },
-  ],
-  brick: [{ face: '#aa796f', seam: '#88635b', edge: '#c8a286', window: '#46516a', type: 'brick' }],
-  civic: [{ face: '#b4aaa0', seam: '#817a77', edge: '#ccc7b3', window: '#465871', type: 'civic' }],
-  shop: [{ face: '#a39885', seam: '#6d665e', edge: '#c1ad88', window: '#526181', type: 'glass' }],
-  metro: [{ face: '#aaa5a1', seam: '#75747f', edge: '#c7bcb1', window: '#426b75', type: 'glass' }],
-  service: [{ face: '#998573', seam: '#625a57', edge: '#baa591', window: '#50535e', type: 'blank' }],
-}
-
-function facadeMaterial(paint: Paint, seed: number, tint = '#ffffff') {
-  const random = randomSeed(seed)
-  function tile(ctx: CanvasRenderingContext2D) {
-    ctx.fillStyle = paint.face
-    ctx.fillRect(0, 0, 256, 256)
-    for (let i = 0; i < 1900; i++) {
-      ctx.fillStyle = i % 2 ? '#faf1df19' : '#33394b18'
-      ctx.fillRect(random() * 256, random() * 256, 1 + random() * 5, 1 + random() * 3)
-    }
-    if (paint.type === 'brick') {
-      ctx.strokeStyle = '#ebdfb34e'
-      ctx.lineWidth = 1.3
-      for (let y = 0; y < 256; y += 13) {
-        ctx.beginPath()
-        ctx.moveTo(0, y); ctx.lineTo(256, y)
-        for (let x = y % 26 ? 16 : 0; x < 256; x += 32) { ctx.moveTo(x, y); ctx.lineTo(x, y + 13) }
-        ctx.stroke()
-      }
-    } else {
-      ctx.fillStyle = paint.seam
-      ctx.fillRect(0, 0, 256, 3); ctx.fillRect(0, 0, 3, 256)
-      ctx.fillStyle = '#fdf0d360'
-      ctx.fillRect(0, 3, 256, 1.8); ctx.fillRect(3, 0, 1.8, 256)
-    }
-    if (paint.type === 'blank') {
-      ctx.fillStyle = paint.seam
-      ctx.fillRect(18, 38, 219, 186)
-      for (let x = 24; x < 235; x += 12) ctx.fillRect(x, 43, 2, 175)
-      return
-    }
-    const wide = paint.type === 'glass'
-    const w = wide ? 203 : paint.type === 'civic' ? 154 : 133
-    const h = wide ? 158 : 121
-    const x = (256 - w) / 2
-    const y = wide ? 53 : 56
-    ctx.fillStyle = '#2c2d38a0'
-    ctx.fillRect(x - 10, y - 9, w + 18, h + 21)
-    ctx.fillStyle = paint.edge
-    ctx.fillRect(x - 6, y - 6, w + 12, h + 12)
-    const pane = ctx.createLinearGradient(0, y, w, y + h)
-    pane.addColorStop(0, paint.window); pane.addColorStop(1, '#263747')
-    ctx.fillStyle = pane
-    ctx.fillRect(x, y, w, h)
-    if (random() > .87) {
-      ctx.fillStyle = '#deaa68'
-      ctx.fillRect(x + 5, y + 6, w * .43, h - 13)
-    }
-    ctx.fillStyle = paint.edge
-    ctx.fillRect(x + w * .51, y, 4, h)
-    ctx.fillRect(x, y + h * .66, w, 3)
-    ctx.fillRect(x - 11, y + h + 5, w + 22, 5)
-    if (paint.type === 'panel' || paint.type === 'civic') {
-      ctx.fillStyle = '#514e4d2e'
-      ctx.fillRect(x - 13, y + h + 16, w + 26, 12)
-    }
-  }
-  const atlas = repeat(canvasTexture(512, 512, ctx => {
-    for (let row = 0; row < 4; row++) {
-      for (let column = 0; column < 4; column++) {
-        ctx.save()
-        ctx.translate(column * 128, row * 128)
-        ctx.scale(.5, .5)
-        tile(ctx)
-        ctx.restore()
-      }
-    }
-  }))
-  atlas.repeat.set(.25, .25)
-  return standard(tint, atlas)
-}
-
-function profile(building: Building) {
-  const { kind, material } = building
-  if (kind === 'train_station') return 'metro'
-  if (kind === 'retail' || kind === 'store' || kind === 'commercial' || kind === 'pavilion') return 'shop'
-  if (['school', 'hospital', 'kindergarten', 'college', 'public', 'civic'].includes(kind)) return 'civic'
-  if (['garage', 'garages', 'service', 'shed', 'roof', 'kiosk'].includes(kind)) return 'service'
-  if (material === 'brick') return 'brick'
-  return (building.levels ?? 0) >= 13 ? 'tower' : 'slab'
 }
 
 export function buildWorld() {
@@ -169,7 +70,9 @@ export function buildWorld() {
   const concrete = standard('#a49da0')
   const wood = standard('#7b5646')
   const shelterGlass = standard('#748d9f')
-  const balconyPaint = standard('#95979a')
+  const sill = standard('#abaaa1')
+  const stringcourse = standard('#aaa8a0')
+  const reveal = standard('#8f8b82')
   const signalLight = matte('#d48763')
   const paper = matte('#e5c99a')
   const stripe = matte('#fff1c2')
@@ -182,13 +85,15 @@ export function buildWorld() {
   const props = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
   const quaternion = new T.Quaternion(), axis = new T.Vector3(0, 1, 0)
 
-  function quad(material: T.Material, vertices: readonly [Vertex, Vertex, Vertex, Vertex], u = 1, v = 1) {
+  function quad(material: T.Material, vertices: readonly [Vertex, Vertex, Vertex, Vertex], u = 1, v = 1,
+    u0 = 0, v0 = 0, color?: T.Color) {
     let batch = batches.get(material)
-    if (!batch) batches.set(material, batch = { vertices: [], uv: [] })
-    const tex = [[0, 0], [u, 0], [u, v], [0, v]]
+    if (!batch) batches.set(material, batch = { vertices: [], uv: [], colors: [] })
+    const tex = [[u0, v0], [u0 + u, v0], [u0 + u, v0 + v], [u0, v0 + v]]
     for (const index of [0, 1, 2, 0, 2, 3]) {
       batch.vertices.push(...vertices[index])
       batch.uv.push(...tex[index])
+      if (color) batch.colors.push(color.r, color.g, color.b)
     }
   }
 
@@ -290,55 +195,97 @@ export function buildWorld() {
   }
   district.areas.forEach(areaDetails)
 
-  const facadeCache = new Map<string, T.Material>()
-  function wallFinish(building: Building, index: number) {
-    const type = profile(building)
-    const choices = finishes[type]
-    const colour = building.colour
-    const tint = colour && /^#[0-9a-f]{6}$/i.test(colour) ? new T.Color(colour).lerp(new T.Color('#ffffff'), .63).getStyle() : '#ffffff'
-    const variant = index % (choices.length * 3)
-    const key = [type, variant, tint].join('/')
-    let material = facadeCache.get(key)
-    if (!material) {
-      material = facadeMaterial(choices[variant % choices.length], variant + 201, tint)
-      facadeCache.set(key, material)
-    }
-    return material
-  }
-
-  for (const [index, building] of district.buildings.entries()) {
+  const { finishFacade, balconySurface } = facadeMaterials()
+  for (const building of district.buildings) {
+    const seed = buildingSeed(building.id)
+    const layout = facadeLayout(building)
     const [left, north, right, south] = extent(building.rings[0])
     const size = Math.max(right - left, south - north)
-    const estimated = profile(building) === 'service' ? 1 : profile(building) === 'shop' ? 2
+    const estimated = layout === 'service' ? 1 : layout === 'shop' ? 2
       : size > 36 && (building.kind === 'apartments' || building.street?.includes('Сикейроса')) ? 9 : 3
     const levels = building.levels ?? (building.height ? Math.max(1, Math.round(building.height / 3.1)) : estimated)
     const height = Math.min(95, building.height ?? (levels * 2.98 + .72))
     const support = building.kind === 'roof' || building.kind === 'canopy'
     const floor = support ? height - .32 : .04
-    const material = wallFinish(building, index)
-    const hasBalconies = levels >= 7 && building.street === 'улица Сикейроса'
+    const { material, tint, bay } = finishFacade(building, layout, seed)
+    const frontage = building.street === 'улица Сикейроса'
+    const hasBalconies = levels >= 7 && frontage
+    const window = upperWindow(layout)
+    const stories = support ? 1 : levels
+    const storyHeight = (height - floor) / stories
     patch(roof, building.rings, height)
     for (const ring of building.rings) {
       for (let i = 1; i < ring.length; i++) {
         const [x, z] = ring[i - 1], [tx, tz] = ring[i]
         const length = Math.hypot(tx - x, tz - z)
         if (length < .06) continue
-        const units = Math.max(1, Math.round(length / (profile(building) === 'shop' ? 3.9 : 3.05)))
-        quad(material, [[x, floor, z], [tx, floor, tz], [tx, height, tz], [x, height, z]], units, support ? 1 : levels)
+        const units = Math.max(1, Math.round(length / bay))
         const angle = Math.atan2(z - tz, tx - x)
+        const nx = (z - tz) / length, nz = (tx - x) / length
+        const mx = (x + tx) / 2, mz = (z + tz) / 2
+        const outward = inArea([mx + nx * .4, mz + nz * .4], building.rings) ? -1 : 1
+        const phase = (seed + i * 17) % 4
+        for (let level = 0; level < stories; level++) {
+          const bottom = floor + level * storyHeight
+          const top = bottom + storyHeight
+          // The top row of the atlas contains entrances and plinths.
+          const row = level === 0 ? 3 : ((seed >>> 4) + level * 11 + i) % 3
+          if (frontage && window && level > 0 && length > 2.8) {
+            const jambDepth = .13
+            const pos = (u: number, v: number, depth = 0): Vertex => [
+              T.MathUtils.lerp(x, tx, u / units) - nx * depth * outward,
+              bottom + v * storyHeight,
+              T.MathUtils.lerp(z, tz, u / units) - nz * depth * outward,
+            ]
+            const face = (u: number, v: number, right: number, top: number, depth = 0) =>
+              quad(material, [pos(u, v, depth), pos(right, v, depth), pos(right, top, depth), pos(u, top, depth)],
+                right - u, top - v, phase + u, row + v, tint)
+            const opening = (window.width + 12) / 512
+            const low = 1 - (window.y + window.height + 7) / 256
+            const high = 1 - (window.y - 7) / 256
+            face(0, 0, units, low)
+            face(0, high, units, 1)
+            let previous = 0
+            for (let k = 0; k < units; k++) {
+              const center = k + .5
+              const left = center - opening, right = center + opening
+              face(previous, low, left, high)
+              face(left, low, right, high, jambDepth)
+              quad(reveal, [pos(left, low), pos(left, low, jambDepth), pos(left, high, jambDepth), pos(left, high)])
+              quad(reveal, [pos(right, low, jambDepth), pos(right, low), pos(right, high), pos(right, high, jambDepth)])
+              quad(reveal, [pos(left, high), pos(left, high, jambDepth), pos(right, high, jambDepth), pos(right, high)])
+              quad(sill, [pos(left, low, jambDepth), pos(left, low), pos(right, low), pos(right, low, jambDepth)])
+              if (layout !== 'ship') {
+                const p = pos(center, low, -.041)
+                box(sill, p[0], p[1], p[2], (right - left) * length / units + .065, .055, .14, angle)
+              }
+              previous = right
+            }
+            face(previous, low, units, high)
+          } else {
+            quad(material, [[x, bottom, z], [tx, bottom, tz], [tx, top, tz], [x, top, z]], units, 1, phase, row, tint)
+          }
+
+          if (layout === 'ship' && level > 0 && length > 1.4) {
+            box(stringcourse, mx + nx * .04 * outward, top - storyHeight * .657,
+              mz + nz * .04 * outward, length, storyHeight * .064, .17, angle)
+          }
+        }
+        if (layout === 'metro' && length > 1.5) {
+          box(stringcourse, mx + nx * .09 * outward, floor + storyHeight,
+            mz + nz * .09 * outward, length, .18, .32, angle)
+        }
         if (height > 10 && length > 6) {
           box(roof, (x + tx) / 2, height - .12, (z + tz) / 2, length + .04, .30, .29, angle)
         }
         if (hasBalconies && ring === building.rings[0] && length >= 11 && Math.abs(tx - x) > length * .53) {
-          const nx = (z - tz) / length, nz = (tx - x) / length
-          const outward = inArea([(x + tx) / 2 + nx * .4, (z + tz) / 2 + nz * .4], building.rings) ? -1 : 1
-          for (let bay = 1 + index % 2; bay < units - 1; bay += index % 3 + 2) {
-            const f = (bay + .5) / units
+          for (let k = 1 + seed % 2; k < units - 1; k += seed % 3 + 2) {
+            const f = (k + .5) / units
             const bx = T.MathUtils.lerp(x, tx, f), bz = T.MathUtils.lerp(z, tz, f)
             for (let level = 1; level < levels; level++) {
               const y = height * level / levels + .42
               box(concrete, bx + nx * .42 * outward, y, bz + nz * .42 * outward, 1.72, .13, .9, angle)
-              box(balconyPaint, bx + nx * .81 * outward, y + .37, bz + nz * .81 * outward, 1.72, .64, .11, angle)
+              box(balconySurface, bx + nx * .81 * outward, y + .37, bz + nz * .81 * outward, 1.72, .64, .11, angle)
             }
           }
         }
@@ -469,6 +416,7 @@ export function buildWorld() {
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(batch.vertices, 3))
     geometry.setAttribute('uv', new T.Float32BufferAttribute(batch.uv, 2))
+    if (batch.colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(batch.colors, 3))
     geometry.computeVertexNormals()
     scene.add(new T.Mesh(geometry, material))
   }
