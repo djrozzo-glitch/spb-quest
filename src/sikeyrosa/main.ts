@@ -5,11 +5,18 @@ import { streetAudio } from './street-audio'
 import { districtMap } from './map'
 import { playTape } from './tape'
 import { buildWorld } from './world'
+import { skateSpots, startSkate, updateSkate, type SkateInput } from './skate'
+import { skateView } from './skate-view'
 import './style.css'
 
 const get = <Element extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as Element
 const sceneView = get('view')
 const hud = get('hud')
+const rideHud = get('skate-hud')
+const rideMini = get<HTMLCanvasElement>('skate-minimap')
+const modelInput = get<HTMLInputElement>('skate-file')
+const modelStatus = get('skate-file-status')
+const modelActions = get('avatar-actions')
 const walkingMap = get<HTMLCanvasElement>('street-map')
 const minimap = get<HTMLCanvasElement>('minimap')
 const chart = get<HTMLCanvasElement>('map-canvas')
@@ -25,9 +32,9 @@ const witnessed = new Set<Tale>()
 const heard = new Set<Tale>()
 const cueText = get('spirit-cue')
 const actionLabel = get('inspect-label')
-const panels = Object.fromEntries(['intro', 'pause', 'notebook', 'map', 'interaction', 'encounter', 'complete']
+const panels = Object.fromEntries(['intro', 'pause', 'notebook', 'map', 'interaction', 'encounter', 'complete', 'skate-pause']
   .map(name => [name, get(name)]))
-type Mode = 'intro' | 'walk' | 'pause' | 'notebook' | 'map' | 'interaction' | 'encounter' | 'complete'
+type Mode = 'intro' | 'walk' | 'pause' | 'notebook' | 'map' | 'interaction' | 'encounter' | 'complete' | 'skate' | 'skate-pause'
 
 const held = new Set<string>()
 const arrows = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'ShiftLeft', 'ShiftRight'])
@@ -36,6 +43,15 @@ camera.rotation.order = 'YXZ'
 const player = { x: spawn[0], y: 1.66, z: spawn[1], yaw: Math.PI / 2, pitch: -.055 }
 let renderer: T.WebGLRenderer | undefined
 let world: ReturnType<typeof buildWorld> | undefined
+let rideView: ReturnType<typeof skateView> | undefined
+let skating = false
+let board = startSkate()
+let spotIndex = 0
+let pendingTrick: SkateInput['action']
+let orbit = .21
+let shownTrick: typeof board.last = null
+let trickUntil = 0
+let modelRequest = 0
 let webglAvailable = false
 let overhead = false
 let mode: Mode = 'intro'
@@ -57,6 +73,7 @@ function setView(chooseMap: boolean) {
   switchView.setAttribute('aria-pressed', String(overhead))
   notice.hidden = webglAvailable
   get('reticle').hidden = overhead
+  modelInput.disabled = !webglAvailable
   nextMap = 0
 }
 
@@ -73,6 +90,7 @@ try {
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.19
   world = buildWorld()
+  rideView = skateView(world.scene, world.skatePavement)
   sceneView.prepend(renderer.domElement)
   renderer.domElement.setAttribute('aria-label', 'Трёхмерный вид улицы')
   renderer.domElement.addEventListener('webglcontextlost', event => {
@@ -144,9 +162,12 @@ function screen(next: Mode) {
   drag = undefined
   for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== mode
   hud.hidden = mode !== 'walk'
+  rideHud.hidden = mode !== 'skate'
+  if (mode !== 'skate') pendingTrick = undefined
   if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock()
   if (mode === 'walk') refreshObjective()
   else if (mode === 'pause') get('resume').focus()
+  else if (mode === 'skate-pause') get('skate-resume').focus()
   else if (mode === 'map') get('close-map').focus()
   else if (mode === 'notebook') get('close-notebook').focus()
   else if (mode === 'encounter') get('close-encounter').focus()
@@ -156,7 +177,43 @@ function screen(next: Mode) {
   nextMap = 0
 }
 
+function toggleSkate(enabled: boolean) {
+  skating = enabled
+  world?.setSkating(enabled)
+  if (rideView) rideView.root.visible = enabled
+}
+
+function resetRide(index: number, restart = false) {
+  const score = restart ? 0 : board.score
+  board = startSkate(index)
+  board.score = score
+  spotIndex = index
+  pendingTrick = undefined
+  shownTrick = null
+  trickUntil = 0
+  orbit = .21
+  rideView?.render(camera, board, orbit, 0, true)
+  nextMap = 0
+}
+
+function beginRide() {
+  toggleSkate(true)
+  if (webglAvailable) setView(false)
+  resetRide(0, true)
+  screen('skate')
+}
+
+function backToMenu() {
+  toggleSkate(false)
+  quest = false
+  player.x = spawn[0]; player.z = spawn[1]; player.y = 1.66
+  player.yaw = Math.PI / 2; player.pitch = -.055
+  if (location.hash === '#skate') history.replaceState(null, '', location.pathname + location.search)
+  screen('intro')
+}
+
 function begin(asQuest: boolean) {
+  toggleSkate(false)
   player.x = spawn[0]; player.z = spawn[1]; player.y = 1.66
   player.yaw = Math.PI / 2; player.pitch = -.055
   stageIndex = 0
@@ -205,8 +262,10 @@ function openNotebook() {
 }
 
 function openMap() {
-  if (mode !== 'walk') return
-  const list = stages.map((entry, index) => {
+  if (mode !== 'walk' && mode !== 'skate') return
+  get('route-list').hidden = skating
+  get('skate-map-note').hidden = !skating
+  const list = skating ? [] : stages.map((entry, index) => {
     const item = document.createElement('li')
     item.textContent = entry.place
     if (quest && index === stageIndex) item.setAttribute('data-active', '')
@@ -294,10 +353,10 @@ get('start-quest').onclick = () => begin(true)
 get('free-walk').onclick = () => begin(false)
 get('again').onclick = () => begin(true)
 get('resume').onclick = continueWalk
-get('main-menu').onclick = () => screen('intro')
+get('main-menu').onclick = backToMenu
 get('pause-button').onclick = () => screen('pause')
 get('map-button').onclick = openMap
-get('close-map').onclick = continueWalk
+get('close-map').onclick = () => skating ? screen('skate') : continueWalk()
 get('notebook-button').onclick = openNotebook
 get('close-notebook').onclick = continueWalk
 inspectButton.onclick = inspect
@@ -311,6 +370,43 @@ get('street-sound').onclick = () => {
 collect.onclick = finishInteraction
 switchView.onclick = () => setView(!overhead)
 get('keep-walking').onclick = () => { quest = false; continueWalk() }
+get('start-skate').onclick = beginRide
+get('skate-map').onclick = openMap
+get('skate-pause-button').onclick = () => screen('skate-pause')
+get('skate-resume').onclick = () => screen('skate')
+get('skate-quit').onclick = backToMenu
+get('skate-spots').replaceChildren(...skateSpots.map((spot, index) => {
+  const button = document.createElement('button')
+  button.textContent = spot.name
+  button.onclick = () => { resetRide(index); screen('skate') }
+  return button
+}))
+modelInput.onchange = async () => {
+  const file = modelInput.files?.[0]
+  modelInput.value = ''
+  if (!file || !rideView) return
+  const request = ++modelRequest
+  modelStatus.textContent = 'Открываю модель…'
+  try {
+    if (await rideView.avatar.load(file) && request === modelRequest) {
+      modelActions.hidden = false
+      modelStatus.textContent = 'Модель на доске · ' + file.name
+    }
+  } catch (error) {
+    if (request === modelRequest) {
+      const message = error instanceof Error ? error.message : ''
+      modelStatus.textContent = /[а-яё]/i.test(message) ? message : 'Не удалось открыть модель. Проверь экспорт GLB со встроенными текстурами.'
+    }
+  }
+}
+get('skate-rotate').onclick = () => rideView?.avatar.rotate()
+get('skate-default').onclick = () => {
+  modelRequest++
+  rideView?.avatar.reset()
+  modelActions.hidden = true
+  modelStatus.textContent = 'Тестовый герой снова на доске.'
+}
+
 const listen = get<HTMLButtonElement>('listen')
 listen.onclick = async () => {
   listen.disabled = true
@@ -330,13 +426,14 @@ document.addEventListener('mousemove', event => {
   if (mode === 'walk' && hadLock) look(event.movementX, event.movementY, .0024)
 })
 sceneView.addEventListener('pointerdown', event => {
-  if (mode !== 'walk' || hadLock) return
+  if ((mode !== 'walk' && mode !== 'skate') || hadLock) return
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
   sceneView.setPointerCapture(event.pointerId)
 })
 sceneView.addEventListener('pointermove', event => {
-  if (mode !== 'walk' || drag?.id !== event.pointerId || hadLock) return
-  look(event.clientX - drag.x, event.clientY - drag.y, event.pointerType === 'touch' ? .0062 : .0045)
+  if (drag?.id !== event.pointerId || hadLock) return
+  if (mode === 'skate') orbit -= (event.clientX - drag.x) * .008
+  if (mode === 'walk') look(event.clientX - drag.x, event.clientY - drag.y, event.pointerType === 'touch' ? .0062 : .0045)
   drag.x = event.clientX; drag.y = event.clientY
 })
 sceneView.addEventListener('lostpointercapture', () => { drag = undefined })
@@ -352,11 +449,47 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
   button.addEventListener('lostpointercapture', () => held.delete(key))
 }
 
+for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-ride]')) {
+  const key = button.dataset.ride!
+  button.addEventListener('pointerdown', event => {
+    if (mode !== 'skate') return
+    event.preventDefault()
+    if (key === 'Space' || key === 'KeyQ') pendingTrick = key === 'Space' ? 'jump' : 'flip'
+    else {
+      button.setPointerCapture(event.pointerId)
+      held.add(key)
+    }
+  })
+  button.addEventListener('lostpointercapture', () => held.delete(key))
+  button.addEventListener('pointerup', () => held.delete(key))
+}
+
 window.addEventListener('keydown', event => {
   const code = event.code
+  if (mode === 'skate') {
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      event.preventDefault()
+      held.add(code)
+      return
+    }
+    if (code === 'Space' || code === 'KeyQ') {
+      event.preventDefault()
+      if (!event.repeat) pendingTrick = code === 'Space' ? 'jump' : 'flip'
+      return
+    }
+    if (event.repeat) return
+    if (code === 'KeyR') resetRide(spotIndex)
+    if (code === 'KeyM') openMap()
+    if (code === 'Escape') screen('skate-pause')
+    return
+  }
+  if (mode === 'skate-pause') {
+    if (code === 'Escape') screen('skate')
+    return
+  }
   if (mode !== 'walk') {
-    if (code === 'Escape' && (mode === 'pause' || mode === 'notebook' || mode === 'map' || mode === 'interaction' || mode === 'encounter')) screen('walk')
-    if (code === 'KeyM' && mode === 'map') screen('walk')
+    if (code === 'Escape' && (mode === 'pause' || mode === 'notebook' || mode === 'map' || mode === 'interaction' || mode === 'encounter')) screen(skating ? 'skate' : 'walk')
+    if (code === 'KeyM' && mode === 'map') screen(skating ? 'skate' : 'walk')
     if (code === 'KeyJ' && mode === 'notebook') screen('walk')
     return
   }
@@ -374,14 +507,43 @@ window.addEventListener('keydown', event => {
 window.addEventListener('keyup', event => held.delete(event.code))
 window.addEventListener('blur', () => held.clear())
 
+function rideFrame(delta: number) {
+  updateSkate(board, {
+    push: held.has('KeyW') || held.has('ArrowUp'),
+    brake: held.has('KeyS') || held.has('ArrowDown'),
+    steer: Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft')),
+    action: pendingTrick,
+  }, delta)
+  pendingTrick = undefined
+}
+
+function rideStatus(now: number) {
+  const spot = skateSpots.find(entry => Math.hypot(board.x - entry.at[0], board.z - entry.at[1]) <= 48)
+  get('skate-location').textContent = spot?.name ?? 'Улицы Озерков'
+  get('skate-speed').textContent = String(Math.round(board.speed * 3.6))
+  get('skate-score').textContent = String(board.score)
+  const notice = get('skate-trick')
+  if (board.last !== shownTrick) {
+    shownTrick = board.last
+    notice.textContent = shownTrick ? `${shownTrick.label} +${shownTrick.points}` : ''
+    trickUntil = shownTrick ? now + 2450 : 0
+  }
+  notice.hidden = now > trickUntil || !shownTrick
+}
+
 function animate(now: number) {
   const delta = Math.min(.046, Math.max(0, (now - last) / 1000))
   last = now
   if (mode === 'walk') move(delta)
+  if (mode === 'skate') rideFrame(delta)
+  const pose = skating ? board : player
   if (renderer && world && !overhead && webglAvailable) {
-    camera.position.set(player.x, player.y, player.z)
-    camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
-    world.update(player, now / 1000)
+    if (skating) rideView?.render(camera, board, orbit, delta)
+    else {
+      camera.position.set(player.x, player.y, player.z)
+      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
+    }
+    world.update(pose, now / 1000)
     renderer.render(world.scene, camera)
   }
   if (now >= nextMap) {
@@ -389,10 +551,16 @@ function animate(now: number) {
       refreshObjective()
       drawMap(minimap, player, quest ? stageIndex : -1, 'mini')
     }
-    if (overhead) drawMap(walkingMap, player, quest ? stageIndex : -1, 'street')
-    if (mode === 'map') drawMap(chart, player, quest ? stageIndex : -1, 'overview')
+    if (mode === 'skate') {
+      rideStatus(now)
+      drawMap(rideMini, board, -1, 'mini', true)
+    }
+    if (overhead) drawMap(walkingMap, pose, quest ? stageIndex : -1, 'street', skating)
+    if (mode === 'map') drawMap(chart, pose, quest ? stageIndex : -1, 'overview', skating)
     nextMap = now + 95
   }
   requestAnimationFrame(animate)
 }
 requestAnimationFrame(animate)
+
+if (location.hash === '#skate') beginRide()

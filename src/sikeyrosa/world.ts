@@ -27,7 +27,7 @@ tuft.setAttribute('color', new T.Float32BufferAttribute(
 tuft.computeVertexNormals()
 
 const standard = (color: string, map?: T.Texture) =>
-  new T.MeshStandardMaterial({ color, map, roughness: .93, side: T.DoubleSide })
+  new T.MeshStandardMaterial({ color, map: map ?? null, roughness: .93, side: T.DoubleSide })
 const matte = (color: string) => new T.MeshBasicMaterial({ color, side: T.DoubleSide })
 
 function polygon(rings: Point[][]) {
@@ -46,9 +46,13 @@ function polygon(rings: Point[][]) {
 
 export function buildWorld() {
   const scene = new T.Scene()
-  scene.background = new T.Color('#506677')
-  scene.fog = new T.FogExp2('#506574', .0026)
-  scene.add(new T.HemisphereLight('#b5d0e5', '#64676d', 1.26))
+  const background = new T.Color('#506677')
+  const fog = new T.FogExp2('#506574', .0026)
+  scene.background = background
+  scene.fog = fog
+  const hemisphere = new T.HemisphereLight('#b5d0e5', '#64676d', 1.26)
+  scene.add(hemisphere)
+  let bright = false
   const sun = new T.DirectionalLight('#f5c3a7', .71)
   sun.position.set(-300, 95, -240)
   scene.add(sun)
@@ -57,10 +61,11 @@ export function buildWorld() {
     uniforms: {
       zenith: { value: new T.Color('#395477') },
       horizon: { value: new T.Color('#748491') },
+      cloudColor: { value: new T.Color('#95a3af') },
     },
     vertexShader: 'varying vec3 skyPosition; void main(){skyPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
-      varying vec3 skyPosition; uniform vec3 zenith; uniform vec3 horizon;
+      varying vec3 skyPosition; uniform vec3 zenith; uniform vec3 horizon; uniform vec3 cloudColor;
       float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p) {
         vec2 i=floor(p), t=fract(p);
@@ -75,7 +80,7 @@ export function buildWorld() {
         float cloud=noise(layer)*.51+noise(layer*2.13)*.27+noise(layer*4.31)*.13+noise(layer*8.61)*.07;
         cloud=smoothstep(.45,.70,cloud)*smoothstep(.01,.22,ray.y)*.79;
         vec3 sky=mix(horizon,zenith,h)+vec3(.085,.029,.010)*sun;
-        gl_FragColor=vec4(mix(sky,vec3(.30,.37,.43),cloud),1.);
+        gl_FragColor=vec4(mix(sky,cloudColor,cloud),1.);
         #include <colorspace_fragment>
       }`,
   }))
@@ -106,6 +111,7 @@ export function buildWorld() {
   const canopyMetal = standard('#686e60')
   const warmPaper = matte('#e4d6aa')
   const markers: T.Group[] = []
+  const signs: T.Sprite[] = []
   const batches = new Map<T.Material, Batch>()
   const patches = new Map<T.Material, T.BufferGeometry[]>()
   const props = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
@@ -601,6 +607,7 @@ export function buildWorld() {
     const board = label(stage.label, '#fff1d1', '#263f50', index === 3 ? 8.8 : 6.5)
     board.position.set(x, 2.49, z)
     scene.add(board)
+    signs.push(board)
     const group = new T.Group()
     group.position.set(x, .14, z)
     const sheet = new T.Mesh(new T.RingGeometry(.64, .86, 32), stripe)
@@ -642,10 +649,31 @@ export function buildWorld() {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const updateSpirits = buildSpirits(scene)
   return {
-    scene, markers,
+    scene, markers, skatePavement: terrain.path,
+    setSkating(skating: boolean) {
+      if (bright === skating) return
+      bright = skating
+      background.set(skating ? '#b4c9d5' : '#506677')
+      fog.color.set(skating ? '#b4c7d1' : '#506574')
+      fog.density = skating ? .00175 : .0026
+      hemisphere.color.set(skating ? '#e6eff8' : '#b5d0e5')
+      hemisphere.groundColor.set(skating ? '#888478' : '#64676d')
+      hemisphere.intensity = skating ? 2.03 : 1.26
+      sun.color.set(skating ? '#ffe7c9' : '#f5c3a7')
+      sun.position.y = skating ? 219 : 95
+      sun.intensity = skating ? 1.65 : .71
+      sky.material.uniforms.zenith.value.set(skating ? '#7398bd' : '#395477')
+      sky.material.uniforms.horizon.value.set(skating ? '#d1dce0' : '#748491')
+      sky.material.uniforms.cloudColor.value.set(skating ? '#e9eff1' : '#95a3af')
+      const palette = skating ? ['#e0e1c3', '#e2e7cb', '#d8ddc8', '#d1dbc1'] : ['#9aab91', '#9eb095', '#8c9f92', '#a3aa92']
+      planting.leaves.forEach((leaf, index) => leaf.color.set(palette[index]))
+      lampHalo.opacity = skating ? 0 : 1
+      signs.forEach(sign => { sign.visible = !skating })
+      if (skating) markers.forEach(marker => { marker.visible = false })
+    },
     update(player: { x: number; z: number }, seconds: number) {
       if (!reducedMotion) water.uniforms.waterTime.value = seconds
-      updateSpirits(player, seconds)
+      updateSpirits(player, seconds, !bright)
     },
   }
 }

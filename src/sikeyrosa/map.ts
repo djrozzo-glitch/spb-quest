@@ -1,4 +1,5 @@
 import { district, extent, stages, type Point } from './district'
+import { skateSpots } from './skate'
 
 export type Pose = { x: number; z: number; yaw: number }
 type MapMode = 'overview' | 'mini' | 'street'
@@ -89,7 +90,7 @@ function makeAtlas() {
 
 export function districtMap() {
   const atlas = makeAtlas()
-  return function draw(canvas: HTMLCanvasElement, player: Pose, active: number, mode: MapMode) {
+  return function draw(canvas: HTMLCanvasElement, player: Pose, active: number, mode: MapMode, skating = false) {
     const width = canvas.clientWidth, height = canvas.clientHeight
     if (width === 0 || height === 0) return
     const dpi = Math.min(window.devicePixelRatio || 1, 1.7)
@@ -112,7 +113,29 @@ export function districtMap() {
     ctx.drawImage(atlas, sx(left), sy(north), spanX * zoom, spanZ * zoom)
 
     ctx.textAlign = 'left'
-    for (const [i, stage] of stages.entries()) {
+    if (skating) for (const spot of skateSpots) {
+      const [l, n, r, s] = spot.area
+      ctx.fillStyle = '#b6d27243'
+      ctx.fillRect(sx(l), sy(n), (r - l) * zoom, (s - n) * zoom)
+      if (mode === 'street') {
+        ctx.fillStyle = '#d4b88e'
+        for (const bank of spot.banks) {
+          ctx.fillRect(sx(bank.x), sy(bank.z - bank.width / 2), bank.profile[bank.profile.length - 1][0] * zoom, bank.width * zoom)
+        }
+        ctx.fillStyle = '#c4d2c7'
+        for (const rail of spot.rails) ctx.fillRect(sx(rail.x), sy(rail.z) - 1, rail.length * zoom, 2)
+      } else {
+        const [x, z] = spot.at
+        ctx.fillStyle = '#d9ec88'
+        ctx.fillRect(sx(x) - 4, sy(z) - 4, 8, 8)
+        if (overview) {
+          ctx.font = '600 12px Arial'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(spot.name, sx(x) + 7, sy(z) - 10)
+        }
+      }
+    }
+    if (!skating) for (const [i, stage] of stages.entries()) {
       const x = sx(stage.at[0]), y = sy(stage.at[1])
       const current = active === i
       ctx.beginPath()
@@ -133,7 +156,7 @@ export function districtMap() {
     ctx.rotate(-player.yaw)
     ctx.beginPath()
     ctx.moveTo(0, -10); ctx.lineTo(6, 6); ctx.lineTo(0, 3.7); ctx.lineTo(-6, 6); ctx.closePath()
-    ctx.fillStyle = '#fff0c9'; ctx.fill()
+    ctx.fillStyle = skating ? '#e1f38b' : '#fff0c9'; ctx.fill()
     ctx.strokeStyle = '#20353b'; ctx.lineWidth = 2; ctx.stroke()
     ctx.restore()
 

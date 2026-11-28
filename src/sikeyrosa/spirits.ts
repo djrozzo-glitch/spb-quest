@@ -50,7 +50,7 @@ export function buildSpirits(scene: T.Scene) {
   })
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  return (player: { x: number; z: number }, seconds: number) => {
+  return (player: { x: number; z: number }, seconds: number, active = true) => {
     for (const { entry, sprite, ground, phase, anchor } of figures) {
       const time = reducedMotion ? phase : seconds + phase
       const [x, z] = entry.at
@@ -60,7 +60,7 @@ export function buildSpirits(scene: T.Scene) {
       const pulsing = anchor ? .9 + Math.sin(time * .71) * .10 : soft(Math.sin(time * .37) + .31, -.36, .95)
       const fadeIn = anchor ? .64 + soft(distance, 1.7, 3.5) * .36 : soft(distance, 2.8, 6.5)
       const opacity = (1 - soft(distance, 34, 78)) * fadeIn * pulsing * (ghost ? .73 : .98)
-      sprite.visible = ground.visible = opacity > .035
+      sprite.visible = ground.visible = active && opacity > .035
       if (!sprite.visible) continue
       const drift = entry.drift ?? .13
       const dx = Math.sin(time * (ghost ? .36 : .58)) * drift

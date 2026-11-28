@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b292d">
 <meta name="description" content="Собери пропавшую кассету и выслушай обитателей дворов на улице Сикейроса. Петербургская история, лето 2007 года.">
-<title>Сикейроса — кассета до полуночи</title>
+<title>Сикейроса — скейт и «Кассета до полуночи»</title>
 </head>
 <body>
 <div id="view"><canvas id="street-map" aria-label="Вид улицы сверху" hidden></canvas></div>
@@ -16,6 +16,7 @@
       <h1 id="title">Кассета<br>до полуночи</h1>
       <p class="introduction">На кассете записались звуки, которых никто не помнит. Собери две стороны ленты по дороге от «Озерков» до Художников. Кто-то из дворовых обитателей узнает запись.</p>
       <div class="actions">
+        <button id="start-skate" class="skate-primary">Кататься на скейте</button>
         <button id="start-quest" class="primary">Начать квест</button>
         <button id="free-walk">Свободная прогулка</button>
       </div>
@@ -55,6 +56,56 @@
     </div>
   </div>
 
+  <div id="skate-hud" hidden>
+    <header class="hud-head">
+      <div class="location skate-location"><strong>СИКЕЙРОСА · СКЕЙТ</strong><span id="skate-location">Площадка у Есенина</span></div>
+      <div class="hud-buttons">
+        <button id="skate-map">Карта <kbd>M</kbd></button>
+        <button id="skate-pause-button" aria-label="Пауза катания">Пауза</button>
+      </div>
+    </header>
+    <div class="minimap"><canvas id="skate-minimap" aria-label="Карта площадок"></canvas><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>
+    <div class="skate-stats">
+      <span><strong id="skate-speed">0</strong> км/ч</span>
+      <span><strong id="skate-score">0</strong> очков</span>
+      <p id="skate-trick" role="status" hidden></p>
+    </div>
+    <p class="skate-help"><kbd>W</kbd> разгон · <kbd>A D</kbd> поворот · <kbd>S</kbd> тормоз · <kbd>Пробел</kbd> олли · <kbd>Q</kbd> кикфлип</p>
+    <div id="skate-touch" role="group" aria-label="Управление скейтбордом">
+      <div class="skate-steer">
+        <button data-ride="KeyA" aria-label="Поворот влево">←</button>
+        <button data-ride="KeyD" aria-label="Поворот вправо">→</button>
+      </div>
+      <div class="skate-pedals">
+        <button data-ride="KeyS">Тормоз</button>
+        <button data-ride="KeyW" class="skate-primary">Разгон</button>
+        <button data-ride="Space">Олли</button>
+        <button data-ride="KeyQ">Кикфлип</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="skate-pause" class="screen modal" aria-labelledby="skate-pause-title" hidden>
+    <div class="panel skate-panel">
+      <h2 id="skate-pause-title">Пауза катания</h2>
+      <p>Выбери площадку или продолжи кататься. Для грайнда запрыгни на перила вдоль трубы.</p>
+      <div id="skate-spots" class="actions"></div>
+      <div class="avatar-controls">
+        <label for="skate-file">Модель героя · GLB</label>
+        <input id="skate-file" type="file" accept=".glb,model/gltf-binary">
+        <p id="skate-file-status" class="secondary" role="status">Выбери файл из Meshy, чтобы примерить его в этой сессии.</p>
+        <div id="avatar-actions" class="actions" hidden>
+          <button id="skate-rotate">Повернуть на 90°</button>
+          <button id="skate-default">Вернуть тестового героя</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="skate-resume" class="skate-primary">Продолжить кататься</button>
+        <button id="skate-quit">В главное меню</button>
+      </div>
+    </div>
+  </section>
+
   <section id="pause" class="screen modal" aria-labelledby="pause-title" hidden>
     <div class="panel">
       <h2 id="pause-title">Пауза</h2>
@@ -84,6 +135,7 @@
       <h2 id="map-title">Улица Сикейроса</h2>
       <canvas id="map-canvas" aria-label="Карта маршрута от метро Озерки до проспекта Художников"></canvas>
       <ol id="route-list"></ol>
+      <p id="skate-map-note" class="secondary" hidden>Зелёным отмечены три площадки. Кататься можно по всему району.</p>
       <div class="actions map-actions">
         <button id="close-map" class="primary">Вернуться на улицу</button>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>

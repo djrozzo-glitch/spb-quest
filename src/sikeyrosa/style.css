@@ -199,3 +199,39 @@ h1 {
   #map-canvas { height: min(39dvh, 23rem); }
   #route-list { display: block; }
 }
+
+.skate-primary { color: #263017; background: #d9ec88; border-color: #ecf5b6; }
+.skate-primary:hover { background: #edf6ab; }
+.skate-location { border-left-color: #d9ec88; }
+#skate-minimap { display: block; width: clamp(8rem, 18vw, 14rem); height: clamp(4.8rem, 10vw, 8.3rem); }
+.skate-stats {
+  position: absolute; bottom: 1.5rem; left: clamp(.7rem, 3vw, 1.6rem);
+  display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap;
+  color: var(--ink); background: #182a25ed; padding: .6rem .85rem;
+  border: 1px solid var(--line); border-bottom: 3px solid #d9ec88; border-radius: .35rem;
+}
+.skate-stats strong { font-size: 1.5rem; color: #e6f29d; font-variant-numeric: tabular-nums; }
+#skate-trick { color: #edf5bc; font-weight: 750; }
+.skate-help {
+  position: absolute; right: clamp(.7rem, 3vw, 1.6rem); bottom: 1.5rem;
+  border-radius: .32rem; background: #182a25ed; padding: .75rem .9rem;
+  font-size: .86rem;
+}
+.skate-panel { border-top-color: #d9ec88; }
+.avatar-controls { margin-top: 1.25rem; padding-top: .92rem; border-top: 1px solid var(--line); }
+.avatar-controls label { display: block; margin-bottom: .45rem; font-weight: 720; }
+.avatar-controls input { font: inherit; max-width: 100%; padding-block: .24rem; }
+#skate-touch { display: none; }
+@media (max-width: 700px) {
+  .skate-help { display: none; }
+}
+@media (pointer: coarse) {
+  #skate-touch {
+    position: absolute; bottom: max(.7rem, env(safe-area-inset-bottom)); left: .7rem; right: .7rem;
+    display: flex; justify-content: space-between; align-items: end; gap: .4rem;
+  }
+  #skate-touch button { touch-action: none; padding: .45rem; font-size: .81rem; }
+  .skate-steer, .skate-pedals { display: grid; grid-template-columns: repeat(2, minmax(2.8rem, 1fr)); gap: .28rem; }
+  .skate-stats { bottom: max(7.2rem, calc(env(safe-area-inset-bottom) + 6.5rem)); }
+  .skate-help { display: none; }
+}
