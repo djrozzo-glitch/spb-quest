@@ -40,3 +40,20 @@ GitHub Pages публикует корень ветки `main`. После из�
 - [№28. Предмет охраны дома Резанова](https://saintcapybaras.com/Home/GetStateExamination/1854?page=29#page=160)
 
 Предыдущие версии находятся в [prototypes](prototypes) и [play](play). Каталог исторических материалов о «Тоннеле» лежит в [research](research/tunnel-references.html).
+
+## Кассета до полуночи
+
+[Открыть «Сикейроса» на GitHub Pages](https://djrozzo-glitch.github.io/spb-quest/sikeyrosa/). От метро «Озерки» нужно пройти через Есенина и остановку «Школа» до проспекта Художников, чтобы найти две записи и собрать кассету. Есть свободная прогулка, карта, управление с клавиатуры и на сенсорном экране. Если WebGL 2 недоступен, квест работает в виде сверху. [Автономный HTML](play/sikeyrosa-quest.html) содержит всю сцену и геоданные.
+
+Современные контуры зданий, дороги, дорожки, трамвайные пути, остановки, озеленение и часть дворовых объектов взяты из [OpenStreetMap](https://www.openstreetmap.org/#map=16/60.0351/30.3306). Сюжет вымышлен, оформление отсылает к 1990-м. Материалы и фасады построены процедурно. Высоты без тегов `height` или `building:levels` оценочные.
+
+Снимок выгружен 28 ноября 2026 года. Производный набор [osm.json](src/sikeyrosa/osm.json) распространяется под ODbL 1.0. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Для разработки используй `npm run dev` и маршрут `/sikeyrosa/`. `npm run build:offline` обновляет страницы обеих игр на GitHub Pages и их автономные копии в `play/`.
+
+Чтобы обновить геоданные, скачай [выгрузку OSM API](https://api.openstreetmap.org/api/0.6/map?bbox=30.3077,60.0295,30.3475,60.0421) в XML и запусти импорт.
+
+```sh
+python3 scripts/import-sikeyrosa-osm.py path/to/osm.xml src/sikeyrosa/osm.json --retrieved YYYY-MM-DD
+npm run build:offline
+```

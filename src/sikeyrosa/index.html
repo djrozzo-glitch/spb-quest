@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b292d">
+<meta name="description" content="Пройди от метро «Озерки» до проспекта Художников и собери пропавшую кассету в 3D-квесте по улице Сикейроса.">
+<title>Сикейроса — кассета до полуночи</title>
+</head>
+<body>
+<div id="view"><canvas id="street-map" aria-label="Вид улицы сверху" hidden></canvas></div>
+<main id="game">
+  <section id="intro" class="screen intro" aria-labelledby="title">
+    <div class="intro-card">
+      <p class="eyebrow"><span></span> Озерки · Петербург, 1990-е</p>
+      <h1 id="title">Кассета<br>до полуночи</h1>
+      <p class="introduction">От метро «Озерки» до проспекта Художников. Пройди Сикейроса и собери две записи, пока получатель ждёт у «Сосновского».</p>
+      <div class="actions">
+        <button id="start-quest" class="primary">Начать квест</button>
+        <button id="free-walk">Свободная прогулка</button>
+      </div>
+      <p class="keyboard-hint">WASD — ходьба · мышь — обзор · M — карта</p>
+      <p id="fallback-notice" class="secondary" role="status" hidden>На этом устройстве включён вид сверху. Весь квест доступен на карте.</p>
+      <footer class="credit">
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+        <a href="https://djrozzo-glitch.github.io/spb-quest/">Квест «Моховая»</a>
+      </footer>
+      <p class="secondary">Вымышленный сюжет 1990-х на основе современной карты.</p>
+    </div>
+  </section>
+
+  <div id="hud" hidden>
+    <header class="hud-head">
+      <div class="location"><strong>СИКЕЙРОСА</strong><span id="location-text">Метро «Озерки»</span></div>
+      <div class="hud-buttons">
+        <button id="notebook-button" aria-label="Открыть записку">Записка <kbd>J</kbd></button>
+        <button id="map-button" aria-label="Открыть карту">Карта <kbd>M</kbd></button>
+        <button id="pause-button" aria-label="Пауза">Пауза</button>
+      </div>
+    </header>
+    <div class="minimap"><canvas id="minimap" aria-label="Фрагмент карты квартала"></canvas><p id="distance"></p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>
+    <span id="reticle" aria-hidden="true"></span>
+    <div class="objective">
+      <p id="progress-text" class="step-label"></p>
+      <p id="objective-text" role="status"></p>
+      <button id="inspect-button" class="primary" hidden>Осмотреть <kbd>E</kbd></button>
+    </div>
+    <div id="touch-controls" role="group" aria-label="Движение">
+      <button data-motion="KeyW" aria-label="Вперёд">↑</button>
+      <button data-motion="KeyA" aria-label="Шаг влево">←</button>
+      <button data-motion="KeyS" aria-label="Назад">↓</button>
+      <button data-motion="KeyD" aria-label="Шаг вправо">→</button>
+    </div>
+  </div>
+
+  <section id="pause" class="screen modal" aria-labelledby="pause-title" hidden>
+    <div class="panel">
+      <h2 id="pause-title">Пауза</h2>
+      <p>WASD или клавиши со стрелками — движение и поворот. Shift — быстрый шаг. E — осмотреть, J — записка, M — карта.</p>
+      <div class="actions">
+        <button id="resume" class="primary">Продолжить</button>
+        <button id="switch-view" aria-pressed="false">Вид сверху</button>
+        <button id="main-menu">В главное меню</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="notebook" class="screen modal" aria-labelledby="notebook-title" hidden>
+    <div class="panel">
+      <h2 id="notebook-title">Записка</h2>
+      <p id="note-clue"></p>
+      <ul id="inventory"></ul>
+      <div class="actions"><button id="close-notebook" class="primary">Вернуться на улицу</button></div>
+    </div>
+  </section>
+
+  <section id="map" class="screen modal" aria-labelledby="map-title" hidden>
+    <div class="panel map-panel">
+      <h2 id="map-title">Улица Сикейроса</h2>
+      <canvas id="map-canvas" aria-label="Карта маршрута от метро Озерки до проспекта Художников"></canvas>
+      <ol id="route-list"></ol>
+      <div class="actions map-actions">
+        <button id="close-map" class="primary">Вернуться на улицу</button>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="interaction" class="screen modal" aria-labelledby="interaction-title" hidden>
+    <div class="panel">
+      <p id="interaction-place" class="eyebrow"></p>
+      <h2 id="interaction-title"></h2>
+      <p id="interaction-story"></p>
+      <fieldset id="question" hidden>
+        <legend id="prompt"></legend>
+        <div id="options" class="options"></div>
+      </fieldset>
+      <p id="answer-feedback" class="answer-feedback" role="status"></p>
+      <div class="actions">
+        <button id="collect" class="primary"></button>
+        <button id="close-interaction">Выйти</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="complete" class="screen modal" aria-labelledby="complete-title" hidden>
+    <div class="panel completed">
+      <div class="cassette" aria-hidden="true"><span>Б</span><i></i><i></i></div>
+      <h2 id="complete-title">Кассета собрана</h2>
+      <p>Ритм и мелодия на одной ленте. На вкладыше теперь записано «Озерки → Есенина → Художников».</p>
+      <p id="sound-message" class="secondary" role="status"></p>
+      <div class="actions">
+        <button id="listen" class="primary">Прослушать запись</button>
+        <button id="again">Пройти заново</button>
+        <button id="keep-walking">Остаться на улице</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

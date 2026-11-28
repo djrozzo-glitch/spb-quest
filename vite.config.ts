@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite'
 
-export default defineConfig({
-  root: 'src',
+export default defineConfig(({ mode }) => ({
+  root: mode === 'sikeyrosa' ? 'src/sikeyrosa' : 'src',
   base: './',
   build: {
-    outDir: '../dist',
+    outDir: mode === 'sikeyrosa' ? '../../dist/sikeyrosa' : '../dist',
     emptyOutDir: true,
   },
-})
+}))
