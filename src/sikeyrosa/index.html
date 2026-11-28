@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b292d">
-<meta name="description" content="Собери пропавшую кассету и выслушай обитателей дворов на улице Сикейроса. Петербургская история, лето 2007 года.">
+<meta name="description" content="Скейт по Озеркам. Свободное катание, уличные линии и испытания на Сикейроса летом 2007 года.">
 <title>Сикейроса — скейт и «Кассета до полуночи»</title>
 </head>
 <body>
@@ -58,23 +58,42 @@
 
   <div id="skate-hud" hidden>
     <header class="hud-head">
-      <div class="location skate-location"><strong>СИКЕЙРОСА · СКЕЙТ</strong><span id="skate-location">Площадка у Есенина</span></div>
+      <div class="location skate-location"><strong>ОЗЕРКИ / СКЕЙТ</strong><span id="skate-location">Площадка у Есенина</span></div>
       <div class="hud-buttons">
+        <button id="skate-challenges">Задания <kbd>J</kbd></button>
         <button id="skate-map">Карта <kbd>M</kbd></button>
+        <button id="skate-camera-button" aria-label="Сменить камеру" title="Сменить камеру · V">Вид <kbd>V</kbd></button>
         <button id="skate-pause-button" aria-label="Пауза катания">Пауза</button>
       </div>
     </header>
     <div class="minimap"><canvas id="skate-minimap" aria-label="Карта площадок"></canvas><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>
+    <section id="skate-attempt" aria-label="Текущее испытание" hidden>
+      <div class="ride-attempt-head"><strong id="skate-attempt-name"></strong><time id="skate-attempt-time"></time></div>
+      <p id="skate-attempt-guide"></p>
+      <p id="skate-attempt-progress"></p>
+      <button id="skate-finish">Закончить заезд</button>
+    </section>
+    <section class="skate-line" id="skate-line" aria-label="Текущая линия" hidden>
+      <div><strong id="skate-line-score"></strong><b id="skate-line-multiplier"></b></div>
+      <p id="skate-line-tricks"></p>
+      <progress id="skate-line-window" max="2.35" value="2.35" aria-label="Время для следующего трюка"></progress>
+    </section>
+    <div class="skate-balance" id="skate-balance" hidden>
+      <p>Равновесие <span id="skate-manual-distance"></span></p>
+      <div class="balance-track" role="meter" aria-label="Отклонение мэнуала" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    </div>
     <div class="skate-stats">
       <span><strong id="skate-speed">0</strong> км/ч</span>
       <span><strong id="skate-score">0</strong> очков</span>
+      <span class="ride-best">Лучшая линия <b id="skate-best">0</b></span>
       <p id="skate-trick" role="status" hidden></p>
     </div>
-    <p class="skate-help"><kbd>W</kbd> разгон · <kbd>A D</kbd> поворот · <kbd>S</kbd> тормоз · <kbd>Пробел</kbd> олли · <kbd>Q</kbd> кикфлип · <kbd>F</kbd> сальто · <kbd>X</kbd> 360° · <kbd>E</kbd> от стены</p>
+    <p class="skate-help"><kbd>WASD</kbd> движение · <kbd>Пробел</kbd> олли · <kbd>Q</kbd> кикфлип · <kbd>G</kbd> хилфлип · <kbd>C</kbd> грэб<br><kbd>Shift</kbd> мэнуал · <kbd>F</kbd> сальто · <kbd>X</kbd> 360° · <kbd>E</kbd> от стены · <kbd>J</kbd> задания</p>
     <div id="skate-touch" role="group" aria-label="Управление скейтбордом">
       <div class="skate-steer">
         <button data-ride="KeyA" aria-label="Поворот влево">←</button>
         <button data-ride="KeyD" aria-label="Поворот вправо">→</button>
+        <button data-ride="ShiftLeft">Мэнуал</button>
       </div>
       <div class="skate-pedals">
         <button data-ride="KeyS">Тормоз</button>
@@ -84,6 +103,8 @@
         <button data-ride="KeyF">Сальто</button>
         <button data-ride="KeyX">360°</button>
         <button data-ride="KeyE" aria-label="Сальто от стены">Стена</button>
+        <button data-ride="KeyG">Хилфлип</button>
+        <button data-ride="KeyC">Грэб</button>
       </div>
     </div>
   </div>
@@ -91,12 +112,70 @@
   <section id="skate-pause" class="screen modal" aria-labelledby="skate-pause-title" hidden>
     <div class="panel skate-panel">
       <h2 id="skate-pause-title">Пауза катания</h2>
-      <p>Выбери площадку или продолжи кататься. Для грайнда запрыгни на перила вдоль трубы. Нажми E на подъезде к стене, чтобы от неё оттолкнуться.</p>
-      <div id="skate-spots" class="actions"></div>
+      <p>Свяжи трюки в линию. Если после приземления немного проехать, очки добавятся к счёту.</p>
       <div class="actions">
         <button id="skate-resume" class="skate-primary">Продолжить кататься</button>
+        <button id="skate-open-desk">Задания</button>
+        <button id="skate-watch">Смотреть повтор</button>
+      </div>
+      <h3>Перейти на площадку</h3>
+      <div id="skate-spots" class="actions"></div>
+      <div class="ride-settings">
+        <div>
+          <label for="skate-weather">Небо</label>
+          <select id="skate-weather"><option value="day">Солнечно</option><option value="overcast">Пасмурно</option><option value="dusk">Закат</option></select>
+        </div>
+        <div>
+          <label for="skate-camera">Камера</label>
+          <select id="skate-camera"><option value="follow">За спиной</option><option value="low">Низкая</option><option value="pov">От первого лица</option></select>
+        </div>
+        <label class="ride-audio"><input type="checkbox" id="skate-audio" checked> Звуки катания</label>
+      </div>
+      <details class="ride-controls">
+        <summary>Управление и трюки</summary>
+        <p>W — разгон, A/D — поворот, S — тормоз. Пробел — олли, Q — кикфлип, G — хилфлип, C — грэб, F — сальто, X — 360°.</p>
+        <p>Для грайнда запрыгни вдоль перил. Для мэнуала отпусти разгон и удерживай Shift. Нажми E на подъезде к стене, чтобы оттолкнуться. T — отметить старт, R — вернуться, V — сменить камеру.</p>
+      </details>
+      <div class="actions">
+        <button id="skate-cancel-attempt" hidden>Выйти из испытания</button>
+        <button id="skate-mark-start">Отметить место старта</button>
         <button id="skate-quit">В главное меню</button>
       </div>
+    </div>
+  </section>
+
+  <section id="skate-desk" class="screen modal ride-desk" aria-labelledby="skate-desk-title" hidden>
+    <div class="panel skate-panel">
+      <header class="ride-desk-head">
+        <div><p class="eyebrow">Озерки · 2007</p><h2 id="skate-desk-title">Уличные задания</h2></div>
+        <p id="skate-medal-count"></p>
+      </header>
+      <div id="skate-challenge-list"></div>
+      <div class="actions"><button id="skate-close-desk">Вернуться к катанию</button></div>
+    </div>
+  </section>
+
+  <section id="skate-result" class="screen modal" aria-labelledby="skate-result-title" hidden>
+    <div class="panel skate-panel ride-result-panel">
+      <p class="eyebrow" id="skate-result-name"></p>
+      <h2 id="skate-result-title"></h2>
+      <p id="skate-result-value"></p>
+      <p id="skate-result-target" class="secondary"></p>
+      <div class="actions">
+        <button id="skate-result-retry" class="skate-primary">Повторить заезд</button>
+        <button id="skate-result-watch">Смотреть повтор</button>
+        <button id="skate-result-desk">Все задания</button>
+        <button id="skate-result-free">Свободное катание</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="skate-replay" class="screen ride-replay-screen" aria-labelledby="skate-replay-title" hidden>
+    <div class="ride-replay-strip">
+      <h2 id="skate-replay-title">Повтор</h2>
+      <button id="skate-replay-toggle">Пауза</button>
+      <input id="skate-replay-seek" type="range" min="0" value="0" step=".02" aria-label="Время повтора">
+      <button id="skate-replay-close">Закрыть</button>
     </div>
   </section>
 

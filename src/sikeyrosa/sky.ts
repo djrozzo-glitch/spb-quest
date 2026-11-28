@@ -1,0 +1,103 @@
+import * as T from 'three'
+
+const skies = {
+  night: { top: '#395477', horizon: '#748491', mist: '#506574', clouds: '#95a3af', shade: '#61717e', sunlight: '#f5c3a7',
+    ambient: '#b5d0e5', ground: '#64676d', ambientPower: 1.26, direct: .71, haze: .0026, elevation: .23, cover: .49, glow: .36 },
+  day: { top: '#568bc9', horizon: '#c9dfe8', mist: '#b6ced8', clouds: '#fff3e5', shade: '#8fa7bb', sunlight: '#fff1d4',
+    ambient: '#e5eff8', ground: '#897e6d', ambientPower: 1.64, direct: 2.05, haze: .0016, elevation: .62, cover: .48, glow: .48 },
+  dusk: { top: '#536f9e', horizon: '#e3b69a', mist: '#c49f93', clouds: '#ffcb9f', shade: '#7a748f', sunlight: '#ffc18f',
+    ambient: '#b0c7ec', ground: '#776762', ambientPower: 1.38, direct: 1.76, haze: .00195, elevation: .13, cover: .46, glow: .81 },
+  overcast: { top: '#778a9b', horizon: '#c1ced0', mist: '#a1b4bb', clouds: '#e0e4e0', shade: '#78858f', sunlight: '#cfdae1',
+    ambient: '#d5e2e7', ground: '#777975', ambientPower: 1.95, direct: .57, haze: .0023, elevation: .54, cover: .30, glow: .12 },
+}
+export type SkateSky = Exclude<keyof typeof skies, 'night'>
+
+export function districtSky(scene: T.Scene) {
+  const background = new T.Color()
+  scene.background = background
+  const fog = new T.FogExp2(0xffffff)
+  scene.fog = fog
+  const hemisphere = new T.HemisphereLight()
+  const sun = new T.DirectionalLight()
+  scene.add(hemisphere, sun)
+
+  const uniforms = {
+    top: { value: new T.Color() }, horizon: { value: new T.Color() },
+    clouds: { value: new T.Color() }, shade: { value: new T.Color() }, sunlight: { value: new T.Color() },
+    direction: { value: new T.Vector3() },
+    cover: { value: 0 }, glow: { value: 0 }, drift: { value: 0 },
+  }
+  const dome = new T.Mesh(new T.SphereGeometry(1100, 28, 16), new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, fog: false, uniforms,
+    vertexShader: `
+      varying vec3 ray;
+      void main() {
+        ray = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        gl_Position.z = gl_Position.w * .999998;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 ray;
+      uniform vec3 top, horizon, clouds, shade, sunlight, direction;
+      uniform float cover, glow, drift;
+      float hash(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + 1.), f.x), f.y);
+      }
+      void main() {
+        vec3 view = normalize(ray);
+        float altitude = max(view.y, 0.);
+        float facing = max(0., dot(direction, view));
+        vec3 sky = mix(horizon, top, pow(altitude, .58));
+        sky += sunlight * glow * (pow(facing, 16.) * .21 + pow(facing, 95.) * .37);
+        sky += sunlight * smoothstep(.99981, .99992, facing) * glow * 3.;
+        vec2 layer = view.xz / (altitude + .115) * 1.42 + vec2(drift * .009, -drift * .003) + 25.;
+        float density = noise(layer) * .51 + noise(layer * 2.16) * .27
+          + noise(layer * 4.92) * .14 + noise(layer * 10.27) * .08;
+        float cloud = smoothstep(cover, cover + .19, density) * smoothstep(.008, .16, altitude);
+        float rim = 1. - smoothstep(cover + .06, cover + .32, density - noise(layer + direction.xz * .48) * .11);
+        vec3 vapour = mix(shade, clouds, .27 + .70 * rim);
+        vapour = mix(vapour, horizon, .26 * (1. - smoothstep(.06, .34, altitude)));
+        gl_FragColor = vec4(mix(sky, vapour, cloud * .97), 1.);
+        #include <colorspace_fragment>
+      }
+    `,
+  }))
+  dome.name = 'Atmosphere and moving clouds'
+  dome.frustumCulled = false
+  dome.renderOrder = -10
+  scene.add(dome)
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let current: keyof typeof skies | undefined
+  return {
+    set(key: keyof typeof skies) {
+      if (current === key) return
+      current = key
+      const preset = skies[key]
+      for (const color of ['top', 'horizon', 'clouds', 'shade', 'sunlight'] as const) uniforms[color].value.set(preset[color])
+      uniforms.cover.value = preset.cover
+      uniforms.glow.value = preset.glow
+      sun.position.set(-.74, preset.elevation, -.54).normalize().multiplyScalar(400)
+      uniforms.direction.value.copy(sun.position).normalize()
+      hemisphere.color.set(preset.ambient)
+      hemisphere.groundColor.set(preset.ground)
+      hemisphere.intensity = preset.ambientPower
+      sun.color.set(preset.sunlight)
+      sun.intensity = preset.direct
+      fog.color.set(preset.mist)
+      fog.density = preset.haze
+      background.set(preset.horizon)
+    },
+    update(camera: T.Camera, seconds: number) {
+      dome.position.copy(camera.position)
+      uniforms.drift.value = reducedMotion ? 0 : seconds
+    },
+  }
+}

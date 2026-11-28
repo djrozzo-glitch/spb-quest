@@ -107,6 +107,7 @@ export function makeMeshyRider(gltf: GLTF) {
     return match
   }
   const hips = bone('Hips')
+  const grabArm = bone('LeftArm'), grabElbow = bone('LeftForeArm'), grabHand = bone('LeftHand')
   const restHips = hips.position.clone()
   const feet = ['Left', 'Right'].map((side, index) => {
     const ankle = bone(side + 'Foot')
@@ -183,8 +184,9 @@ export function makeMeshyRider(gltf: GLTF) {
         if (!dock) return
       } else {
         const tuck = board.air ? Math.sin(airtime * Math.PI) : 0
+        const grab = board.trick === 'Грэб' ? tuck : 0
         hips.position.x = restHips.x * .5 + (board.steer * 2.6)
-        hips.position.y = restHips.y - 12 - tuck * 9 + (hips.position.y - restHips.y) * .25
+        hips.position.y = restHips.y - 12 - tuck * 9 - grab * 22 + (hips.position.y - restHips.y) * .25
         hips.position.z = restHips.z - 2.9
       }
       mount.updateWorldMatrix(true, true)
@@ -199,6 +201,14 @@ export function makeMeshyRider(gltf: GLTF) {
         const toeY = foot.sole + (board.air && !special ? .055 * Math.sin(airtime * Math.PI) : 0) - .106 * offDeck + .14 * recover
         const toeYaw = back ? -.17 + stride * 1.18 : .34 + pushWeight * .57
         groundFoot(foot, mount, heading, toeX, toeY, -.052 + offDeck * .25, toeYaw, dock)
+      }
+      if (board.trick === 'Грэб') {
+        const grab = steady(airtime, .09, .40) * (1 - steady(airtime, .60, .96))
+        const edge = mount.localToWorld(new T.Vector3(.18, .14, -.12))
+        const hand = grabHand.getWorldPosition(new T.Vector3()).lerp(edge, grab)
+        const elbow = grabElbow.getWorldPosition(new T.Vector3()).lerp(mount.localToWorld(new T.Vector3(.21, .48, -.24)), grab)
+        turnBone(grabArm, grabElbow, elbow)
+        turnBone(grabElbow, grabHand, hand)
       }
     },
   }

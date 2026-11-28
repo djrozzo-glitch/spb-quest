@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
 import { barriers, createStreetCollision } from './street-collision'
+import { districtSky, type SkateSky } from './sky'
 import { addVehicles } from './vehicles-view'
 import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
@@ -49,46 +50,9 @@ function polygon(rings: Point[][]) {
 export function buildWorld() {
   const scene = new T.Scene()
   const collision = createStreetCollision()
-  const background = new T.Color('#506677')
-  const fog = new T.FogExp2('#506574', .0026)
-  scene.background = background
-  scene.fog = fog
-  const hemisphere = new T.HemisphereLight('#b5d0e5', '#64676d', 1.26)
-  scene.add(hemisphere)
+  const sky = districtSky(scene)
+  sky.set('night')
   let bright = false
-  const sun = new T.DirectionalLight('#f5c3a7', .71)
-  sun.position.set(-300, 95, -240)
-  scene.add(sun)
-  const sky = new T.Mesh(new T.SphereGeometry(1950, 32, 20), new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false,
-    uniforms: {
-      zenith: { value: new T.Color('#395477') },
-      horizon: { value: new T.Color('#748491') },
-      cloudColor: { value: new T.Color('#95a3af') },
-    },
-    vertexShader: 'varying vec3 skyPosition; void main(){skyPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `
-      varying vec3 skyPosition; uniform vec3 zenith; uniform vec3 horizon; uniform vec3 cloudColor;
-      float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-      float noise(vec2 p) {
-        vec2 i=floor(p), t=fract(p);
-        t=t*t*(3.-2.*t);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),t.x),mix(hash(i+vec2(0,1)),hash(i+1.),t.x),t.y);
-      }
-      void main() {
-        vec3 ray=normalize(skyPosition);
-        float h=pow(max(0.,ray.y),.45);
-        float sun=pow(max(0.,dot(ray,normalize(vec3(-.77,.09,-.51)))),12.);
-        vec2 layer=ray.xz/(max(ray.y,0.)+.31)*2.8;
-        float cloud=noise(layer)*.51+noise(layer*2.13)*.27+noise(layer*4.31)*.13+noise(layer*8.61)*.07;
-        cloud=smoothstep(.45,.70,cloud)*smoothstep(.01,.22,ray.y)*.79;
-        vec3 sky=mix(horizon,zenith,h)+vec3(.085,.029,.010)*sun;
-        gl_FragColor=vec4(mix(sky,cloudColor,cloud),1.);
-        #include <colorspace_fragment>
-      }`,
-  }))
-  sky.position.set(550, 0, -100)
-  scene.add(sky)
 
   const terrain = terrainMaterials()
   const planting = plantingMaterials()
@@ -635,21 +599,11 @@ export function buildWorld() {
   const updateSpirits = buildSpirits(scene)
   return {
     scene, markers, skatePavement: terrain.path, blocked: collision.blocked,
-    setSkating(skating: boolean) {
+    sky,
+    setSkating(skating: boolean, weather: SkateSky = 'day') {
+      sky.set(skating ? weather : 'night')
       if (bright === skating) return
       bright = skating
-      background.set(skating ? '#b4c9d5' : '#506677')
-      fog.color.set(skating ? '#b4c7d1' : '#506574')
-      fog.density = skating ? .00175 : .0026
-      hemisphere.color.set(skating ? '#e6eff8' : '#b5d0e5')
-      hemisphere.groundColor.set(skating ? '#888478' : '#64676d')
-      hemisphere.intensity = skating ? 2.03 : 1.26
-      sun.color.set(skating ? '#ffe7c9' : '#f5c3a7')
-      sun.position.y = skating ? 219 : 95
-      sun.intensity = skating ? 1.65 : .71
-      sky.material.uniforms.zenith.value.set(skating ? '#7398bd' : '#395477')
-      sky.material.uniforms.horizon.value.set(skating ? '#d1dce0' : '#748491')
-      sky.material.uniforms.cloudColor.value.set(skating ? '#e9eff1' : '#95a3af')
       const palette = skating ? ['#e0e1c3', '#e2e7cb', '#d8ddc8', '#d1dbc1'] : ['#9aab91', '#9eb095', '#8c9f92', '#a3aa92']
       planting.leaves.forEach((leaf, index) => leaf.color.set(palette[index]))
       lampHalo.opacity = skating ? 0 : 1

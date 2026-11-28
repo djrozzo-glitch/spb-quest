@@ -5,8 +5,13 @@ import { streetAudio } from './street-audio'
 import { districtMap } from './map'
 import { playTape } from './tape'
 import { buildWorld } from './world'
-import { skateSpots, startSkate, updateSkate, type SkateInput } from './skate'
-import { skateView } from './skate-view'
+import { rideHeight, skateSpots, startSkate, updateSkate, type Skate, type SkateInput } from './skate'
+import { skateView, type SkateCamera } from './skate-view'
+import { skateSession, type challenges, type RideResult } from './skate-session'
+import { skateInterface } from './skate-interface'
+import { skateReplay } from './skate-replay'
+import { skateAudio } from './skate-audio'
+import type { SkateSky } from './sky'
 import { mappedCollision, type Blocked } from './street-collision'
 import './style.css'
 
@@ -26,13 +31,18 @@ const feedback = get('answer-feedback')
 const inspectButton = get<HTMLButtonElement>('inspect-button')
 const drawMap = districtMap()
 const ambience = streetAudio()
+const rideAudio = skateAudio()
+const session = skateSession()
+const rideUI = skateInterface(session)
+const replay = skateReplay()
 const witnessed = new Set<Tale>()
 const heard = new Set<Tale>()
 const cueText = get('spirit-cue')
 const actionLabel = get('inspect-label')
-const panels = Object.fromEntries(['intro', 'pause', 'notebook', 'map', 'interaction', 'encounter', 'complete', 'skate-pause']
-  .map(name => [name, get(name)]))
-type Mode = 'intro' | 'walk' | 'pause' | 'notebook' | 'map' | 'interaction' | 'encounter' | 'complete' | 'skate' | 'skate-pause'
+const views = ['intro', 'pause', 'notebook', 'map', 'interaction', 'encounter', 'complete', 'skate-pause', 'skate-desk', 'skate-result', 'skate-replay'] as const
+const panels = Object.fromEntries(views.map(name => [name, get(name)]))
+type Mode = typeof views[number] | 'walk' | 'skate'
+type Challenge = typeof challenges[number]
 
 const held = new Set<string>()
 const arrows = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'ShiftLeft', 'ShiftRight'])
@@ -47,10 +57,17 @@ let skating = false
 let redrawSkate = true
 let board = startSkate()
 let spotIndex = 0
+let startMarker: Pick<Skate, 'x' | 'z' | 'yaw'> | undefined
 let pendingTrick: SkateInput['action']
 let orbit = .21
-let shownTrick: typeof board.last = null
-let trickUntil = 0
+let latestResult: RideResult | undefined
+let returnFromDesk: 'skate' | 'skate-pause' | 'skate-result' = 'skate'
+let playback: { from: 'skate-pause' | 'skate-result'; time: number; playing: boolean } | undefined
+const replaySeek = get<HTMLInputElement>('skate-replay-seek')
+const weatherControl = get<HTMLSelectElement>('skate-weather')
+const cameraControl = get<HTMLSelectElement>('skate-camera')
+const audioControl = get<HTMLInputElement>('skate-audio')
+const cameraModes: readonly SkateCamera[] = ['follow', 'low', 'pov']
 let webglAvailable = false
 let overhead = false
 let mode: Mode = 'intro'
@@ -62,6 +79,21 @@ let drag: { id: number; x: number; y: number } | undefined
 let elapsedWalk = 0
 let nextMap = 0
 let last = performance.now()
+
+try {
+  const settings = JSON.parse(localStorage.getItem('sikeyrosa-skate-settings') ?? '{}')
+  if (['day', 'overcast', 'dusk'].includes(settings.sky)) weatherControl.value = settings.sky
+  if (cameraModes.includes(settings.camera)) cameraControl.value = settings.camera
+  if (typeof settings.audio === 'boolean') audioControl.checked = settings.audio
+} catch { /* Defaults still work without browser storage. */ }
+rideAudio.setEnabled(audioControl.checked, false)
+
+function saveRideSettings() {
+  try { localStorage.setItem('sikeyrosa-skate-settings', JSON.stringify({
+    sky: weatherControl.value, camera: cameraControl.value, audio: audioControl.checked,
+  })) } catch { /* Settings still apply for the current visit. */ }
+}
+const rideCamera = () => cameraControl.value as SkateCamera
 
 function setView(chooseMap: boolean) {
   overhead = chooseMap || !webglAvailable
@@ -159,6 +191,7 @@ function screen(next: Mode) {
   mode = next
   redrawSkate = true
   ambience.walk(mode === 'walk')
+  rideAudio.setActive(mode === 'skate')
   held.clear()
   drag = undefined
   for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== mode
@@ -168,7 +201,13 @@ function screen(next: Mode) {
   if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock()
   if (mode === 'walk') refreshObjective()
   else if (mode === 'pause') get('resume').focus()
-  else if (mode === 'skate-pause') get('skate-resume').focus()
+  else if (mode === 'skate-pause') {
+    get<HTMLButtonElement>('skate-watch').disabled = replay.length < .6 || overhead
+    get('skate-cancel-attempt').hidden = !session.attempt
+    get('skate-resume').focus()
+  } else if (mode === 'skate-desk') get('skate-challenge-list').querySelector('button')?.focus()
+  else if (mode === 'skate-result') get('skate-result-retry').focus()
+  else if (mode === 'skate-replay') get('skate-replay-close').focus()
   else if (mode === 'map') get('close-map').focus()
   else if (mode === 'notebook') get('close-notebook').focus()
   else if (mode === 'encounter') get('close-encounter').focus()
@@ -180,20 +219,37 @@ function screen(next: Mode) {
 
 function toggleSkate(enabled: boolean) {
   skating = enabled
-  world?.setSkating(enabled)
+  world?.setSkating(enabled, weatherControl.value as SkateSky)
   if (rideView) rideView.root.visible = enabled
+  if (!enabled) {
+    camera.fov = 64
+    camera.updateProjectionMatrix()
+  }
 }
 
-function resetRide(index: number, restart = false) {
-  const score = restart ? 0 : board.score
+function resetRide(index: number, challenge?: Challenge, marker?: typeof startMarker) {
   board = startSkate(index)
-  board.score = score
+  if (challenge?.id === 'esenina-rail') {
+    const rail = skateSpots[index].rails[0]
+    board.x = board.clearX = rail.x - 10.8
+    board.z = board.clearZ = rail.z
+  } else if (challenge?.id === 'school-manual') {
+    board.x = board.clearX = 863
+    board.z = board.clearZ = -59.5
+  } else if (marker) {
+    board.x = board.clearX = marker.x
+    board.z = board.clearZ = marker.z
+    board.yaw = marker.yaw
+    board.y = rideHeight(board.x, board.z)
+  }
   spotIndex = index
   pendingTrick = undefined
-  shownTrick = null
-  trickUntil = 0
+  session.restartLine()
+  if (challenge) session.start(challenge)
+  rideUI.clear()
+  replay.clear()
   orbit = .21
-  rideView?.render(camera, board, orbit, 0, true)
+  rideView?.render(camera, board, orbit, 0, true, rideCamera())
   nextMap = 0
 }
 
@@ -201,8 +257,53 @@ function beginRide() {
   toggleSkate(true)
   void rideView?.loadDefault().then(() => { redrawSkate = true })
   if (webglAvailable) setView(false)
-  resetRide(0, true)
+  session.reset()
+  startMarker = undefined
+  resetRide(0)
   screen('skate')
+}
+
+function markStart() {
+  if (session.attempt) { session.message('Метка доступна в свободном катании'); return }
+  if (board.air || board.fall || board.rail) { session.message('Сначала приземлись'); return }
+  startMarker = { x: board.x, z: board.z, yaw: board.yaw }
+  session.message('Старт отмечен · R вернуться')
+}
+
+function startChallenge(challenge: Challenge) {
+  resetRide(challenge.spot, challenge)
+  screen('skate')
+}
+
+function openDesk() {
+  returnFromDesk = mode === 'skate-pause' || mode === 'skate-result' ? mode : 'skate'
+  rideUI.desk(startChallenge)
+  screen('skate-desk')
+}
+
+function showRideResult(result: RideResult | undefined) {
+  if (!result) return
+  latestResult = result
+  rideUI.result(result)
+  get<HTMLButtonElement>('skate-result-watch').disabled = replay.length < .6 || overhead
+  screen('skate-result')
+}
+
+function openReplay() {
+  if ((mode !== 'skate-pause' && mode !== 'skate-result') || overhead || replay.length < .6) return
+  playback = { from: mode, time: 0, playing: true }
+  replaySeek.max = String(replay.length)
+  replaySeek.value = '0'
+  get('skate-replay-toggle').textContent = 'Пауза'
+  screen('skate-replay')
+}
+
+function closeReplay() {
+  if (!playback) return
+  const source = playback.from
+  playback = undefined
+  rideView?.render(camera, board, orbit, 0, true, rideCamera())
+  screen(source)
 }
 
 function backToMenu() {
@@ -372,15 +473,60 @@ get('street-sound').onclick = () => {
 collect.onclick = finishInteraction
 switchView.onclick = () => setView(!overhead)
 get('keep-walking').onclick = () => { quest = false; continueWalk() }
-get('start-skate').onclick = beginRide
+get('start-skate').onclick = () => { rideAudio.unlock(); beginRide() }
 get('skate-map').onclick = openMap
 get('skate-pause-button').onclick = () => screen('skate-pause')
 get('skate-resume').onclick = () => screen('skate')
 get('skate-quit').onclick = backToMenu
+get('skate-challenges').onclick = get('skate-open-desk').onclick = get('skate-result-desk').onclick = openDesk
+get('skate-close-desk').onclick = () => screen(returnFromDesk)
+get('skate-finish').onclick = () => showRideResult(session.finish())
+get('skate-cancel-attempt').onclick = () => {
+  session.abandon()
+  screen('skate')
+}
+get('skate-mark-start').onclick = () => { markStart(); screen('skate') }
+get('skate-result-free').onclick = () => screen('skate')
+get('skate-result-retry').onclick = () => { if (latestResult) startChallenge(latestResult.challenge) }
+get('skate-watch').onclick = get('skate-result-watch').onclick = openReplay
+get('skate-replay-close').onclick = closeReplay
+get('skate-replay-toggle').onclick = () => {
+  if (!playback) return
+  if (playback.time >= replay.length) playback.time = 0
+  playback.playing = !playback.playing
+  get('skate-replay-toggle').textContent = playback.playing ? 'Пауза' : 'Воспроизвести'
+  redrawSkate = true
+}
+replaySeek.oninput = () => {
+  if (!playback) return
+  playback.time = replaySeek.valueAsNumber
+  playback.playing = false
+  get('skate-replay-toggle').textContent = 'Воспроизвести'
+  redrawSkate = true
+}
+weatherControl.onchange = () => {
+  toggleSkate(true)
+  redrawSkate = true
+  saveRideSettings()
+}
+cameraControl.onchange = () => {
+  rideView?.render(camera, board, orbit, 0, true, rideCamera())
+  redrawSkate = true
+  saveRideSettings()
+}
+audioControl.onchange = () => {
+  rideAudio.setEnabled(audioControl.checked)
+  saveRideSettings()
+}
+function nextCamera() {
+  cameraControl.value = cameraModes[(cameraModes.indexOf(rideCamera()) + 1) % cameraModes.length]
+  cameraControl.dispatchEvent(new Event('change'))
+}
+get('skate-camera-button').onclick = nextCamera
 get('skate-spots').replaceChildren(...skateSpots.map((spot, index) => {
   const button = document.createElement('button')
   button.textContent = spot.name
-  button.onclick = () => { resetRide(index); screen('skate') }
+  button.onclick = () => { session.abandon(); startMarker = undefined; resetRide(index); screen('skate') }
   return button
 }))
 const listen = get<HTMLButtonElement>('listen')
@@ -412,6 +558,7 @@ sceneView.addEventListener('pointermove', event => {
   if (mode === 'walk') look(event.clientX - drag.x, event.clientY - drag.y, event.pointerType === 'touch' ? .0062 : .0045)
   drag.x = event.clientX; drag.y = event.clientY
 })
+window.addEventListener('pointerdown', () => { if (mode === 'skate') rideAudio.unlock() })
 sceneView.addEventListener('lostpointercapture', () => { drag = undefined })
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-motion]')) {
   const key = button.dataset.motion!
@@ -426,7 +573,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
 }
 
 const rideTricks = new Map<string, NonNullable<SkateInput['action']>>([
-  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'], ['KeyX', 'spin'], ['KeyE', 'wall'],
+  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'], ['KeyX', 'spin'], ['KeyE', 'wall'], ['KeyG', 'heel'], ['KeyC', 'grab'],
 ])
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-ride]')) {
   const key = button.dataset.ride!
@@ -447,7 +594,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-r
 window.addEventListener('keydown', event => {
   const code = event.code
   if (mode === 'skate') {
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    if (!event.repeat) rideAudio.unlock()
+    if (arrows.has(code)) {
       event.preventDefault()
       held.add(code)
       return
@@ -459,13 +607,23 @@ window.addEventListener('keydown', event => {
       return
     }
     if (event.repeat) return
-    if (code === 'KeyR') resetRide(spotIndex)
+    if (code === 'KeyR') resetRide(spotIndex, session.attempt?.challenge, startMarker)
+    if (code === 'KeyT') markStart()
     if (code === 'KeyM') openMap()
+    if (code === 'KeyJ') openDesk()
+    if (code === 'KeyV') nextCamera()
     if (code === 'Escape') screen('skate-pause')
     return
   }
   if (mode === 'skate-pause') {
     if (code === 'Escape') screen('skate')
+    return
+  }
+  if (mode === 'skate-desk' || mode === 'skate-result' || mode === 'skate-replay') {
+    if (code === 'Escape') {
+      if (mode === 'skate-replay') closeReplay()
+      else screen(mode === 'skate-desk' ? returnFromDesk : 'skate')
+    }
     return
   }
   if (mode !== 'walk') {
@@ -489,27 +647,24 @@ window.addEventListener('keyup', event => held.delete(event.code))
 window.addEventListener('blur', () => held.clear())
 
 function rideFrame(delta: number) {
+  const wasAirborne = board.air
+  const previousLanding = board.landed, previousCrash = board.collision
   updateSkate(board, {
     push: held.has('KeyW') || held.has('ArrowUp'),
     brake: held.has('KeyS') || held.has('ArrowDown'),
+    manual: held.has('ShiftLeft') || held.has('ShiftRight'),
     steer: Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft')),
     action: pendingTrick,
   }, delta, isBlocked)
   pendingTrick = undefined
-}
-
-function rideStatus(now: number) {
-  const spot = skateSpots.find(entry => Math.hypot(board.x - entry.at[0], board.z - entry.at[1]) <= 48)
-  get('skate-location').textContent = spot?.name ?? 'Улицы Озерков'
-  get('skate-speed').textContent = String(Math.round(board.speed * 3.6))
-  get('skate-score').textContent = String(board.score)
-  const notice = get('skate-trick')
-  if (board.last !== shownTrick) {
-    shownTrick = board.last
-    notice.textContent = shownTrick ? `${shownTrick.label} +${shownTrick.points}` : ''
-    trickUntil = shownTrick ? now + 2450 : 0
-  }
-  notice.hidden = now > trickUntil || !shownTrick
+  const crashed = board.collision !== previousCrash
+  if (crashed) rideAudio.strike('crash')
+  else if (board.landed !== previousLanding) rideAudio.strike('land')
+  else if (board.air && !wasAirborne) rideAudio.strike('pop')
+  rideAudio.update(board)
+  replay.capture(board, delta)
+  const result = session.update(board, delta, crashed)
+  if (result) showRideResult(result)
 }
 
 function animate(now: number) {
@@ -518,13 +673,27 @@ function animate(now: number) {
   if (mode === 'walk') move(delta)
   if (mode === 'skate') rideFrame(delta)
   const pose = skating ? board : player
-  if (renderer && world && !overhead && webglAvailable && (!skating || mode === 'skate' || redrawSkate)) {
-    if (skating) rideView?.render(camera, board, orbit, mode === 'skate' ? delta : 0)
+  const film = mode === 'skate-replay' ? playback : undefined
+  if (film?.playing) {
+    film.time = Math.min(replay.length, film.time + delta * .77)
+    replaySeek.value = String(film.time)
+    if (film.time >= replay.length) {
+      film.playing = false
+      get('skate-replay-toggle').textContent = 'Воспроизвести'
+      redrawSkate = true
+    }
+  }
+  if (renderer && world && !overhead && webglAvailable && (!skating || mode === 'skate' || film?.playing || redrawSkate)) {
+    if (film) {
+      const sample = replay.sample(film.time)
+      if (sample) rideView?.render(camera, sample, -.68 + film.time * .061, delta, !film.playing || redrawSkate, 'low')
+    } else if (skating) rideView?.render(camera, board, orbit, mode === 'skate' ? delta : 0, false, rideCamera())
     else {
       camera.position.set(player.x, player.y, player.z)
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
     }
     world.update(pose, now / 1000)
+    world.sky.update(camera, now / 1000)
     renderer.render(world.scene, camera)
     redrawSkate = false
   }
@@ -534,7 +703,7 @@ function animate(now: number) {
       drawMap(minimap, player, quest ? stageIndex : -1, 'mini')
     }
     if (mode === 'skate') {
-      rideStatus(now)
+      rideUI.update(board, now)
       drawMap(rideMini, board, -1, 'mini', true)
     }
     if (overhead) drawMap(walkingMap, pose, quest ? stageIndex : -1, 'street', skating)
