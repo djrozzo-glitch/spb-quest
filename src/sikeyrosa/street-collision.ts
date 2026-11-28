@@ -1,3 +1,4 @@
+import { carSurface, parkedCars } from './vehicles'
 import { district, isBlocked, type Point } from './district'
 
 export type BarrierKind = 'panels' | 'pickets' | 'wall' | 'hedge'
@@ -38,6 +39,33 @@ export const barriers = district.lines.flatMap(line => {
   }
   return parts
 })
+
+const wallFaces = [...barriers.filter(b => (b.kind === 'panels' || b.kind === 'wall') && b.height > 1.12),
+  ...district.buildings.filter(building => building.kind !== 'roof' && building.kind !== 'canopy').flatMap(building =>
+    building.rings.flatMap(ring => ring.slice(1).map((b, i) => ({ a: ring[i], b, height: building.height ?? (building.levels ?? 3) * 2.8, thickness: 0 }))))]
+  .map(({ a: [x, z], b: [tx, tz], height, thickness }) => {
+    const dx = tx - x, dz = tz - z
+    return { x, z, dx, dz, height, thickness, length2: dx * dx + dz * dz }
+  })
+
+export function wallContact(x: number, z: number, y: number, forwardX: number, forwardZ: number, reach: number): Point | undefined {
+  let best = reach
+  let normal: Point | undefined
+  for (const wall of wallFaces) {
+    if (y + .55 > wall.height || !wall.length2) continue
+    const dx = x - wall.x, dz = z - wall.z
+    if (dx < Math.min(0, wall.dx) - 1 || dx > Math.max(0, wall.dx) + 1 ||
+        dz < Math.min(0, wall.dz) - 1 || dz > Math.max(0, wall.dz) + 1) continue
+    const t = Math.max(0, Math.min(1, (dx * wall.dx + dz * wall.dz) / wall.length2))
+    const ox = dx - t * wall.dx, oz = dz - t * wall.dz
+    const distance = Math.hypot(ox, oz)
+    const gap = distance - wall.thickness / 2
+    if (gap > best || distance < .01 || (ox * forwardX + oz * forwardZ) / distance > -.38) continue
+    best = gap
+    normal = [ox / distance, oz / distance]
+  }
+  return normal
+}
 
 type Contact = (x: number, z: number, radius: number) => boolean
 type Obstacle = { height: number; touches: Contact }
@@ -87,6 +115,10 @@ export function createStreetCollision() {
 
   const blocked: Blocked = (x, z, y = 0, radius = .29) => {
     if (isBlocked(x, z)) return true
+    if (y < 2.31) for (const car of parkedCars) {
+      if (Math.abs(x - car.x) > 3 || Math.abs(z - car.z) > 3) continue
+      if (y + .017 < carSurface(car, x, z, radius)) return true
+    }
     for (let ix = bucket(x - radius); ix <= bucket(x + radius); ix++) {
       for (let iz = bucket(z - radius); iz <= bucket(z + radius); iz++) {
         const batch = grid.get(ix + ',' + iz)

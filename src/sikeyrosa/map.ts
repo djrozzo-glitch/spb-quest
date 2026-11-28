@@ -1,6 +1,7 @@
 import { district, extent, stages, type Point } from './district'
 import { barriers } from './street-collision'
-import { skateSpots } from './skate'
+import { skateSpots, streetBanks } from './skate'
+import { carShapes, parkedCars } from './vehicles'
 
 export type Pose = { x: number; z: number; yaw: number }
 type MapMode = 'overview' | 'mini' | 'street'
@@ -72,6 +73,15 @@ function makeAtlas() {
     ctx.lineWidth = .85
     ctx.stroke()
   }
+  for (const car of parkedCars) {
+    const { profile, width } = carShapes[car.type]
+    ctx.save()
+    ctx.translate(car.x, car.z)
+    ctx.rotate(-car.yaw)
+    ctx.fillStyle = car.color
+    ctx.fillRect(profile[0][0], -width * .5, profile[profile.length - 1][0] - profile[0][0], width)
+    ctx.restore()
+  }
   for (const item of district.points) {
     if (item.kind !== 'stop' && item.kind !== 'metro') continue
     ctx.fillStyle = item.kind === 'metro' ? '#91bece' : '#a39b7f'
@@ -136,6 +146,13 @@ export function districtMap() {
           ctx.textBaseline = 'middle'
           ctx.fillText(spot.name, sx(x) + 7, sy(z) - 10)
         }
+      }
+    }
+    if (skating) {
+      ctx.fillStyle = '#d4b88e'
+      for (const bank of streetBanks) {
+        const length = bank.profile[bank.profile.length - 1][0] * zoom
+        ctx.fillRect(sx(bank.x), sy(bank.z - bank.width / 2), Math.max(3, length), Math.max(2, bank.width * zoom))
       }
     }
     if (!skating) for (const [i, stage] of stages.entries()) {

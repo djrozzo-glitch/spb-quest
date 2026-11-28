@@ -426,7 +426,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
 }
 
 const rideTricks = new Map<string, NonNullable<SkateInput['action']>>([
-  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'],
+  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'], ['KeyX', 'spin'], ['KeyE', 'wall'],
 ])
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-ride]')) {
   const key = button.dataset.ride!

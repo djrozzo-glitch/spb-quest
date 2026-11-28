@@ -219,7 +219,7 @@ h1 {
 }
 .skate-panel { border-top-color: #d9ec88; }
 #skate-touch { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 870px) {
   .skate-help { display: none; }
 }
 @media (pointer: coarse) {
@@ -229,7 +229,7 @@ h1 {
   }
   #skate-touch button { touch-action: none; padding: .45rem; font-size: .81rem; }
   .skate-steer, .skate-pedals { display: grid; grid-template-columns: repeat(2, minmax(2.8rem, 1fr)); gap: .28rem; }
-  .skate-pedals { grid-template-columns: repeat(3, minmax(2.6rem, 1fr)); }
+  .skate-pedals { grid-template-columns: repeat(4, minmax(2.6rem, 1fr)); }
   .skate-stats { bottom: max(7.2rem, calc(env(safe-area-inset-bottom) + 6.5rem)); }
   .skate-help { display: none; }
 }

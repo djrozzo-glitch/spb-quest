@@ -70,7 +70,7 @@
       <span><strong id="skate-score">0</strong> очков</span>
       <p id="skate-trick" role="status" hidden></p>
     </div>
-    <p class="skate-help"><kbd>W</kbd> разгон · <kbd>A D</kbd> поворот · <kbd>S</kbd> тормоз · <kbd>Пробел</kbd> олли · <kbd>Q</kbd> кикфлип · <kbd>F</kbd> сальто</p>
+    <p class="skate-help"><kbd>W</kbd> разгон · <kbd>A D</kbd> поворот · <kbd>S</kbd> тормоз · <kbd>Пробел</kbd> олли · <kbd>Q</kbd> кикфлип · <kbd>F</kbd> сальто · <kbd>X</kbd> 360° · <kbd>E</kbd> от стены</p>
     <div id="skate-touch" role="group" aria-label="Управление скейтбордом">
       <div class="skate-steer">
         <button data-ride="KeyA" aria-label="Поворот влево">←</button>
@@ -82,6 +82,8 @@
         <button data-ride="Space">Олли</button>
         <button data-ride="KeyQ">Кикфлип</button>
         <button data-ride="KeyF">Сальто</button>
+        <button data-ride="KeyX">360°</button>
+        <button data-ride="KeyE" aria-label="Сальто от стены">Стена</button>
       </div>
     </div>
   </div>
@@ -89,7 +91,7 @@
   <section id="skate-pause" class="screen modal" aria-labelledby="skate-pause-title" hidden>
     <div class="panel skate-panel">
       <h2 id="skate-pause-title">Пауза катания</h2>
-      <p>Выбери площадку или продолжи кататься. Для грайнда запрыгни на перила вдоль трубы.</p>
+      <p>Выбери площадку или продолжи кататься. Для грайнда запрыгни на перила вдоль трубы. Нажми E на подъезде к стене, чтобы от неё оттолкнуться.</p>
       <div id="skate-spots" class="actions"></div>
       <div class="actions">
         <button id="skate-resume" class="skate-primary">Продолжить кататься</button>
@@ -127,7 +129,7 @@
       <h2 id="map-title">Улица Сикейроса</h2>
       <canvas id="map-canvas" aria-label="Карта маршрута от метро Озерки до проспекта Художников"></canvas>
       <ol id="route-list"></ol>
-      <p id="skate-map-note" class="secondary" hidden>Зелёным отмечены три площадки. Кататься можно по всему району.</p>
+      <p id="skate-map-note" class="secondary" hidden>Зелёным отмечены три площадки, бежевым — уличные рампы. Кататься можно по всему району.</p>
       <div class="actions map-actions">
         <button id="close-map" class="primary">Вернуться на улицу</button>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>

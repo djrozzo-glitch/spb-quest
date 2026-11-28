@@ -55,8 +55,10 @@ function turnBone(bone: T.Bone, next: T.Bone, towards: T.Vector3) {
   bone.updateWorldMatrix(false, true)
 }
 
-function groundFoot(foot: Foot, mount: T.Group, actorYaw: number, x: number, y: number, z: number, yaw: number) {
+function groundFoot(foot: Foot, mount: T.Group, actorYaw: number, x: number, y: number, z: number, yaw: number, weight = 1) {
   const { thigh, shin, ankle, rest } = foot
+  const joints = [thigh, shin, ankle]
+  const raw = weight < 1 ? joints.map(bone => bone.quaternion.clone()) : undefined
   const origin = thigh.getWorldPosition(new T.Vector3())
   const knee = shin.getWorldPosition(new T.Vector3())
   const ankleNow = ankle.getWorldPosition(new T.Vector3())
@@ -77,6 +79,7 @@ function groundFoot(foot: Foot, mount: T.Group, actorYaw: number, x: number, y: 
   const flat = alongWorld.multiply(new T.Quaternion().setFromAxisAngle(yAxis, yaw)).multiply(rest)
   const shinWorld = shin.getWorldQuaternion(new T.Quaternion())
   ankle.quaternion.copy(shinWorld.invert().multiply(flat))
+  raw?.forEach((rotation, index) => joints[index].quaternion.slerp(rotation, 1 - weight))
 }
 
 export function makeMeshyRider(gltf: GLTF) {
@@ -126,7 +129,9 @@ export function makeMeshyRider(gltf: GLTF) {
   const walk = mixer.clipAction(clip('Walking'))
   const run = mixer.clipAction(clip('Running'))
   const backflip = mixer.clipAction(clip('Backflip'))
-  const actions = [balance, walk, run, backflip]
+  const spin = mixer.clipAction(clip('_360_Power_Spin_Jump'))
+  const wall = mixer.clipAction(clip('Wall_Flip'))
+  const actions = [balance, walk, run, backflip, spin, wall]
   for (const action of actions) action.play()
   // The source includes a wind-up and a long recovery. Use the airborne portion.
   const takeoff = .67
@@ -141,36 +146,47 @@ export function makeMeshyRider(gltf: GLTF) {
     pose(board: Skate, delta: number) {
       clock += delta
       const somersault = board.air && board.trick === 'Сальто'
+      const spinning = board.air && board.trick === 'Спин 360°'
+      const wallFlip = board.air && board.trick === 'Сальто от стены'
+      const special = somersault || spinning || wallFlip
       const targetPush = board.air || board.rail ? 0 : board.push
       pushWeight = T.MathUtils.lerp(pushWeight, targetPush, Math.min(1, delta * 10))
       if (board.speed > 5.2) fastPush = true
       if (board.speed < 4.7) fastPush = false
       runWeight = T.MathUtils.lerp(runWeight, Number(fastPush), Math.min(1, delta * 8))
-      balance.setEffectiveWeight(somersault ? 0 : 1 - pushWeight)
-      walk.setEffectiveWeight(somersault ? 0 : pushWeight * (1 - runWeight))
-      run.setEffectiveWeight(somersault ? 0 : pushWeight * runWeight)
-      backflip.setEffectiveWeight(somersault ? 1 : 0)
       const airtime = Math.min(1, board.airTime / board.flightTime)
+      const dock = special ? steady(airtime, .84, 1) : 1
+      balance.setEffectiveWeight(special ? dock : 1 - pushWeight)
+      walk.setEffectiveWeight(special ? 0 : pushWeight * (1 - runWeight))
+      run.setEffectiveWeight(special ? 0 : pushWeight * runWeight)
+      backflip.setEffectiveWeight(somersault ? 1 - dock : 0)
+      spin.setEffectiveWeight(spinning ? 1 - dock : 0)
+      wall.setEffectiveWeight(wallFlip ? 1 - dock : 0)
       const turnForFlip = somersault ? steady(airtime, 0, .21) * (1 - steady(airtime, .73, 1)) : 0
-      const heading = somersault ? Math.PI * .34 * turnForFlip : Math.PI / 2 * pushWeight
+      const wallTurn = Math.atan2(Math.sin(board.wallFacing - board.yaw), Math.cos(board.wallFacing - board.yaw))
+      const heading = wallFlip ? (Math.PI / 2 + wallTurn) * (1 - steady(airtime, .19, .95))
+        : spinning ? Math.PI / 2 * (1 - steady(airtime, .72, 1))
+        : somersault ? Math.PI * .34 * turnForFlip : Math.PI / 2 * pushWeight
       pivot.rotation.y = heading
       const phase = clock * (.81 + runWeight * .51) % 1
       walk.time = phase * walk.getClip().duration
       run.time = phase * run.getClip().duration
       balance.time = clock % balance.getClip().duration
       backflip.time = T.MathUtils.lerp(takeoff, touchdown, airtime)
+      spin.time = T.MathUtils.lerp(.79, 2.46, airtime)
+      wall.time = T.MathUtils.lerp(.48, 1.86, airtime)
       mixer.update(0)
-      if (somersault) {
+      if (special) {
         hips.position.x = restHips.x
-        hips.position.y = restHips.y + (hips.position.y - restHips.y) * .59
-        hips.position.z = restHips.z
-        return
+        hips.position.y = T.MathUtils.lerp(restHips.y + (hips.position.y - restHips.y) * (somersault ? .59 : .35), restHips.y - 12, dock)
+        hips.position.z = restHips.z + (wallFlip ? 17 * (1 - steady(airtime, .04, .32)) : 0)
+        if (!dock) return
+      } else {
+        const tuck = board.air ? Math.sin(airtime * Math.PI) : 0
+        hips.position.x = restHips.x * .5 + (board.steer * 2.6)
+        hips.position.y = restHips.y - 12 - tuck * 9 + (hips.position.y - restHips.y) * .25
+        hips.position.z = restHips.z - 2.9
       }
-
-      const tuck = board.air ? Math.sin(airtime * Math.PI) : 0
-      hips.position.x = restHips.x * .5 + (board.steer * 2.6)
-      hips.position.y = restHips.y - 12 - tuck * 9 + (hips.position.y - restHips.y) * .25
-      hips.position.z = restHips.z - 2.9
       mount.updateWorldMatrix(true, true)
 
       for (const foot of feet) {
@@ -180,9 +196,9 @@ export function makeMeshyRider(gltf: GLTF) {
         const offDeck = steady(swing, -.73, .18) * stride
         const recover = steady(phase, .61, .88) * stride
         const toeX = .218 * foot.sign - .32 * swing * stride
-        const toeY = foot.sole + .055 * tuck - .106 * offDeck + .14 * recover
+        const toeY = foot.sole + (board.air && !special ? .055 * Math.sin(airtime * Math.PI) : 0) - .106 * offDeck + .14 * recover
         const toeYaw = back ? -.17 + stride * 1.18 : .34 + pushWeight * .57
-        groundFoot(foot, mount, heading, toeX, toeY, -.052 + offDeck * .25, toeYaw)
+        groundFoot(foot, mount, heading, toeX, toeY, -.052 + offDeck * .25, toeYaw, dock)
       }
     },
   }

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
 import { barriers, createStreetCollision } from './street-collision'
+import { addVehicles } from './vehicles-view'
 import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
 import { district, extent, inArea, isBlocked, stages, type Area, type Point } from './district'
@@ -584,45 +585,7 @@ export function buildWorld() {
   kiosk(-15.4, -314.3, 'ГАЗЕТЫ И ЖУРНАЛЫ', '#763d30')
   kiosk(1.9, -316.1, 'CD · MP3 · КАССЕТЫ', '#344e62')
 
-  const tyre = standard('#28282a')
-  const hub = standard('#aaa8a2')
-  const bumper = standard('#393c3d')
-  const tailLight = matte('#8b332e')
-  const headLight = matte('#c8cbc2')
-  const wheel = new T.CylinderGeometry(.34, .34, .185, 12).rotateX(Math.PI / 2)
-  const parkedColors = ['#70413f', '#525f5a', '#9d9a8f', '#343d50', '#b9a481', '#b79a53'].map(color => standard(color))
-
-  function parkedCar(x: number, z: number, yaw: number, color: T.Material, van = false) {
-    const part = (material: T.Material, dx: number, y: number, dz: number, w: number, h: number, d: number) =>
-      box(material, x + dx * Math.cos(yaw) + dz * Math.sin(yaw), y,
-        z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, h, d, yaw)
-    const end = van ? 2.5 : 2.02
-    collision.box(x, z, end * 2 + .14, van ? 2.06 : 1.81, van ? 1.96 : 1.40, yaw)
-    part(color, 0, .64, 0, end * 2, van ? .72 : .60, van ? 1.92 : 1.64)
-    const cabin = van ? 3.49 : 1.93
-    part(shopGlass, -.25, van ? 1.42 : 1.07, 0, cabin, van ? .84 : .46, van ? 1.80 : 1.44)
-    part(color, -.29, van ? 1.91 : 1.33, 0, cabin + .05, .13, van ? 1.87 : 1.47)
-    for (const pillar of van ? [-1.94, -.73, .45, 1.46] : [-1.26, -.25, .72]) {
-      part(color, pillar, van ? 1.41 : 1.07, 0, .105, van ? .91 : .47, van ? 1.84 : 1.47)
-    }
-    for (const side of [-1, 1]) {
-      part(bumper, side * end, .43, 0, .14, .17, van ? 1.94 : 1.66)
-      for (const lamp of [-1, 1]) part(side === 1 ? headLight : tailLight,
-        side * (end + .006), .72, lamp * .57, .04, .13, .26)
-      for (const axle of [-1, 1]) {
-        const dx = axle * (van ? 1.55 : 1.28), dz = side * (van ? .94 : .80)
-        instance(tyre, wheel, x + dx * Math.cos(yaw) + dz * Math.sin(yaw), .34,
-          z - dx * Math.sin(yaw) + dz * Math.cos(yaw), 1, 1, 1, yaw)
-        part(hub, dx, .34, dz + side * .084, .25, .25, .035)
-      }
-    }
-  }
-
-  parkedCar(73, -328, 1.21, parkedColors[5], true)
-  for (let i = 0; i < 7; i++) {
-    const x = 552 + i * 5
-    parkedCar(x, -102.5 - (x - 552) * .09, -1.64, parkedColors[i % 5])
-  }
+  addVehicles(scene)
 
   for (const [index, stage] of stages.entries()) {
     const [x, z] = stage.at

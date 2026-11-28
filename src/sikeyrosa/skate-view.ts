@@ -3,7 +3,7 @@ import { canvasTexture } from '../facade'
 import type { Blocked } from './street-collision'
 import { makeAvatar } from './skate-avatar'
 import { fitMeshyDeck, loadMeshyDeck } from './skate-meshy'
-import { skateSpots, type Bank, type Skate } from './skate'
+import { skateSpots, streetBanks, type Bank, type Skate } from './skate'
 
 const paint = (color: string, map?: T.Texture) => new T.MeshStandardMaterial({ color, map: map ?? null, roughness: .87 })
 const boxShape = new T.BoxGeometry(1, 1, 1)
@@ -131,6 +131,8 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
     }
   }
 
+  for (const bank of streetBanks) parkBanks(park, bank, plywood, sides, steel)
+
   let clock = 0, direction = -Math.PI / 2
   const cameraPoint = new T.Vector3()
   function cameraAt(camera: T.PerspectiveCamera, board: Skate, orbit: number, dt: number, immediate = false) {
@@ -173,6 +175,8 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
       frame.rotation.z = -board.steer * .14
       frame.rotation.x = board.air ? Math.max(-.31, Math.min(.30, board.vertical * .075)) : -Math.atan2(board.slope, 1 + board.speed) * .86
       const flip = board.trick === 'Кикфлип' && board.air ? Math.min(1, board.airTime / .50) : 0
+      deck.rotation.y = board.trick === 'Спин 360°' && board.air
+        ? T.MathUtils.smoothstep(board.airTime / board.flightTime, .08, .91) * Math.PI * 2 : 0
       deck.rotation.z = flip * Math.PI * 2
       figure.position.y = deckHeight + Math.sin(flip * Math.PI) * .119
       for (const wheel of wheels) wheel.rotation.x -= board.speed * delta / .031
