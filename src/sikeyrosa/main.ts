@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { isBlocked, spawn, stages, type Stage } from './district'
+import { tales, type Tale } from './folklore'
+import { streetAudio } from './street-audio'
 import { districtMap } from './map'
 import { playTape } from './tape'
 import { buildWorld } from './world'
@@ -18,9 +20,14 @@ const options = get('options')
 const feedback = get('answer-feedback')
 const inspectButton = get<HTMLButtonElement>('inspect-button')
 const drawMap = districtMap()
-const panels = Object.fromEntries(['intro', 'pause', 'notebook', 'map', 'interaction', 'complete']
+const ambience = streetAudio()
+const witnessed = new Set<Tale>()
+const heard = new Set<Tale>()
+const cueText = get('spirit-cue')
+const actionLabel = get('inspect-label')
+const panels = Object.fromEntries(['intro', 'pause', 'notebook', 'map', 'interaction', 'encounter', 'complete']
   .map(name => [name, get(name)]))
-type Mode = 'intro' | 'walk' | 'pause' | 'notebook' | 'map' | 'interaction' | 'complete'
+type Mode = 'intro' | 'walk' | 'pause' | 'notebook' | 'map' | 'interaction' | 'encounter' | 'complete'
 
 const held = new Set<string>()
 const arrows = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'ShiftLeft', 'ShiftRight'])
@@ -100,6 +107,8 @@ function grabPointer() {
 const distanceFrom = (stage: Stage) => Math.hypot(player.x - stage.at[0], player.z - stage.at[1])
 const active = () => quest ? stages[stageIndex] : undefined
 const isClose = (stage: Stage) => distanceFrom(stage) <= 9.25
+const rangeTo = (tale: Tale) => Math.hypot(player.x - tale.at[0], player.z - tale.at[1])
+const nearTale = () => tales.find(tale => rangeTo(tale) <= 7.75)
 const compass = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ']
 
 function refreshObjective() {
@@ -107,18 +116,30 @@ function refreshObjective() {
   const nearby = stages.find(entry => distanceFrom(entry) < 36)
   get('location-text').textContent = nearby?.place ?? 'Улица Сикейроса'
   get('progress-text').textContent = stage ? `Точка ${stageIndex + 1} из ${stages.length} · ${stage.place}` : 'Свободная прогулка'
-  const text = stage?.clue ?? 'Пройди вдоль Сикейроса или сверни во дворы. Карта показывает улицы и дорожки.'
+  const text = stage?.clue ?? 'Пройди вдоль Сикейроса, сверни во дворы или спустись к озеру. В записке сохраняются встречи.'
   if (get('objective-text').textContent !== text) get('objective-text').textContent = text
-  inspectButton.hidden = !stage || !isClose(stage)
+  const questReady = Boolean(stage && isClose(stage))
+  const close = nearTale()
+  const tale = tales.find(tale => rangeTo(tale) <= 17)
+  const cue = tale?.cue ?? ''
+  if (cueText.textContent !== cue) cueText.textContent = cue
+  cueText.hidden = !cue
+  inspectButton.hidden = !questReady && !close
+  actionLabel.textContent = questReady || !close ? 'Осмотреть' : 'Прислушаться'
+  if (tale && !heard.has(tale)) {
+    const dx = tale.at[0] - player.x, dz = tale.at[1] - player.z
+    ambience.cue(tale.kind, (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / Math.max(1, rangeTo(tale)))
+    heard.add(tale)
+  }
   const bearing = stage ? Math.atan2(stage.at[0] - player.x, player.z - stage.at[1]) : 0
   const direction = compass[T.MathUtils.euclideanModulo(Math.round(bearing / (Math.PI / 4)), 8)]
   get('distance').textContent = stage ? `До точки · ${Math.round(distanceFrom(stage))} м · ${direction}` : ''
-  get('notebook-button').hidden = !quest
   if (world) world.markers.forEach((marker, index) => { marker.visible = Boolean(stage) && index === stageIndex })
 }
 
 function screen(next: Mode) {
   mode = next
+  ambience.walk(mode === 'walk')
   held.clear()
   drag = undefined
   for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== mode
@@ -128,6 +149,7 @@ function screen(next: Mode) {
   else if (mode === 'pause') get('resume').focus()
   else if (mode === 'map') get('close-map').focus()
   else if (mode === 'notebook') get('close-notebook').focus()
+  else if (mode === 'encounter') get('close-encounter').focus()
   else if (mode === 'interaction') {
     (options.querySelector('button') ?? collect).focus()
   } else if (mode === 'complete') get('listen').focus()
@@ -141,6 +163,9 @@ function begin(asQuest: boolean) {
   quest = asQuest
   elapsedWalk = 0
   get('sound-message').textContent = ''
+  witnessed.clear()
+  heard.clear()
+  ambience.start()
   screen('walk')
   grabPointer()
 }
@@ -151,19 +176,31 @@ function continueWalk() {
 }
 
 function openNotebook() {
-  if (mode !== 'walk' || !quest) return
-  get('note-clue').textContent = active()?.clue ?? 'Кассета собрана.'
+  if (mode !== 'walk') return
+  get('note-clue').textContent = quest ? active()?.clue ?? 'Кассета собрана.' : ''
   const list = stages.slice(0, stageIndex).map(stage => {
     const item = document.createElement('li')
     item.textContent = stage.item
     return item
   })
-  if (!list.length) {
+  if (!list.length && quest) {
     const item = document.createElement('li')
     item.textContent = 'Пока ничего не найдено.'
     list.push(item)
   }
   get('inventory').replaceChildren(...list)
+  get('inventory').hidden = !quest && !list.length
+  const accounts = [...witnessed].map(tale => {
+    const item = document.createElement('li')
+    item.textContent = tale.note
+    return item
+  })
+  if (!accounts.length) {
+    const item = document.createElement('li')
+    item.textContent = 'Пока никто не отозвался.'
+    accounts.push(item)
+  }
+  get('sightings').replaceChildren(...accounts)
   screen('notebook')
 }
 
@@ -181,8 +218,19 @@ function openMap() {
 }
 
 function inspect() {
+  if (mode !== 'walk') return
   const stage = active()
-  if (mode !== 'walk' || !stage || !isClose(stage)) return
+  if (!stage || !isClose(stage)) {
+    const tale = nearTale()
+    if (tale) {
+      witnessed.add(tale)
+      get('encounter-place').textContent = tale.place
+      get('encounter-title').textContent = tale.name
+      get('encounter-line').textContent = tale.line
+      screen('encounter')
+    }
+    return
+  }
   get('interaction-place').textContent = stage.place
   get('interaction-title').textContent = stage.title
   get('interaction-story').textContent = stage.story
@@ -254,6 +302,12 @@ get('notebook-button').onclick = openNotebook
 get('close-notebook').onclick = continueWalk
 inspectButton.onclick = inspect
 get('close-interaction').onclick = continueWalk
+get('close-encounter').onclick = continueWalk
+get('street-sound').onclick = () => {
+  const enabled = ambience.toggle()
+  get('street-sound').setAttribute('aria-pressed', String(enabled))
+  get('street-sound').textContent = enabled ? 'Звуки улицы включены' : 'Звуки улицы выключены'
+}
 collect.onclick = finishInteraction
 switchView.onclick = () => setView(!overhead)
 get('keep-walking').onclick = () => { quest = false; continueWalk() }
@@ -301,7 +355,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
 window.addEventListener('keydown', event => {
   const code = event.code
   if (mode !== 'walk') {
-    if (code === 'Escape' && (mode === 'pause' || mode === 'notebook' || mode === 'map' || mode === 'interaction')) screen('walk')
+    if (code === 'Escape' && (mode === 'pause' || mode === 'notebook' || mode === 'map' || mode === 'interaction' || mode === 'encounter')) screen('walk')
     if (code === 'KeyM' && mode === 'map') screen('walk')
     if (code === 'KeyJ' && mode === 'notebook') screen('walk')
     return
@@ -327,6 +381,7 @@ function animate(now: number) {
   if (renderer && world && !overhead && webglAvailable) {
     camera.position.set(player.x, player.y, player.z)
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
+    world.update(player, now / 1000)
     renderer.render(world.scene, camera)
   }
   if (now >= nextMap) {

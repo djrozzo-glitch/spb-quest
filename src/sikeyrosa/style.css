@@ -167,6 +167,11 @@ h1 {
 }
 .step-label { color: #ffd193; font-size: .83rem; font-weight: 650; }
 #objective-text { font-size: .96rem; line-height: 1.4; }
+.spirit-cue { color: #e2d4ac; font-size: .88rem; }
+#sightings { margin-block: .35rem .7rem; padding-inline-start: 1.25rem; }
+#sightings li + li { margin-top: .44rem; }
+#notebook h3 { font-size: 1rem; margin: 1.25rem 0 .3rem; }
+#encounter-line { font-family: Georgia, serif; font-size: 1.12rem; line-height: 1.62; }
 #inspect-button { margin-top: .2rem; justify-self: start; }
 #touch-controls { display: none; }
 @media (pointer: coarse) {

@@ -36,7 +36,12 @@ export async function playTape() {
     }
   }
 
+  const knock = start + beat * 16 + .36
+  voice(knock, .13, 'triangle', 178, 81, .13)
+  voice(knock + .18, .12, 'triangle', 164, 79, .11)
+  voice(knock + .50, .31, 'triangle', 151, 62, .095)
+
   return new Promise<void>(resolve => {
-    window.setTimeout(() => { void audio.close(); resolve() }, (beat * 16 + .45) * 1000)
+    window.setTimeout(() => { void audio.close(); resolve() }, (beat * 16 + 1.55) * 1000)
   })
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
+import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
 import { district, extent, inArea, isBlocked, stages, type Area, type Point } from './district'
 
@@ -45,17 +46,17 @@ function polygon(rings: Point[][]) {
 
 export function buildWorld() {
   const scene = new T.Scene()
-  scene.background = new T.Color('#b4c9d5')
-  scene.fog = new T.FogExp2('#b4c7d1', .00175)
-  scene.add(new T.HemisphereLight('#e6eff8', '#888478', 2.03))
-  const sun = new T.DirectionalLight('#ffe7c9', 1.65)
-  sun.position.set(-300, 219, -240)
+  scene.background = new T.Color('#506677')
+  scene.fog = new T.FogExp2('#506574', .0026)
+  scene.add(new T.HemisphereLight('#b5d0e5', '#64676d', 1.26))
+  const sun = new T.DirectionalLight('#f5c3a7', .71)
+  sun.position.set(-300, 95, -240)
   scene.add(sun)
   const sky = new T.Mesh(new T.SphereGeometry(1950, 32, 20), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false,
     uniforms: {
-      zenith: { value: new T.Color('#7398bd') },
-      horizon: { value: new T.Color('#d1dce0') },
+      zenith: { value: new T.Color('#395477') },
+      horizon: { value: new T.Color('#748491') },
     },
     vertexShader: 'varying vec3 skyPosition; void main(){skyPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
@@ -69,12 +70,12 @@ export function buildWorld() {
       void main() {
         vec3 ray=normalize(skyPosition);
         float h=pow(max(0.,ray.y),.45);
-        float sun=pow(max(0.,dot(ray,normalize(vec3(-.77,.35,-.51)))),15.);
+        float sun=pow(max(0.,dot(ray,normalize(vec3(-.77,.09,-.51)))),12.);
         vec2 layer=ray.xz/(max(ray.y,0.)+.31)*2.8;
         float cloud=noise(layer)*.51+noise(layer*2.13)*.27+noise(layer*4.31)*.13+noise(layer*8.61)*.07;
         cloud=smoothstep(.45,.70,cloud)*smoothstep(.01,.22,ray.y)*.79;
-        vec3 sky=mix(horizon,zenith,h)+vec3(.12,.073,.036)*sun;
-        gl_FragColor=vec4(mix(sky,vec3(.82,.86,.88),cloud),1.);
+        vec3 sky=mix(horizon,zenith,h)+vec3(.085,.029,.010)*sun;
+        gl_FragColor=vec4(mix(sky,vec3(.30,.37,.43),cloud),1.);
         #include <colorspace_fragment>
       }`,
   }))
@@ -226,12 +227,42 @@ export function buildWorld() {
     return false
   }
 
+  const water = new T.ShaderMaterial({
+    side: T.DoubleSide, fog: true,
+    uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, { waterTime: { value: 0 } }]),
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec3 lakePosition;
+      void main() {
+        lakePosition=(modelMatrix*vec4(position,1.)).xyz;
+        vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform float waterTime;
+      varying vec3 lakePosition;
+      void main() {
+        vec2 p=lakePosition.xz;
+        float large=sin(p.x*.42+p.y*.68-waterTime*.73)*sin(p.y*1.32-p.x*.18+waterTime*.36);
+        float fine=sin(p.x*1.98+p.y*3.9+waterTime*1.12)*sin(p.y*3.8-p.x*.16);
+        float gloss=1.-clamp(normalize(cameraPosition-lakePosition).y*3.,0.,1.);
+        float wave=.54+.14*large+.045*fine/(1.+length(fwidth(p)));
+        vec3 deep=vec3(.022,.068,.092);
+        vec3 sky=vec3(.13,.21,.25);
+        gl_FragColor=vec4(mix(deep,sky,gloss*wave),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  })
   const surfaces: Record<string, [T.Material, number]> = {
     grass: [terrain.grass, .001],
     park: [terrain.park, .002],
     wood: [terrain.forestFloor, .003],
     parking: [serviceRoad, .018],
-    water: [standard('#526e84'), .005],
+    water: [water, .005],
     playground: [standard('#a88778'), .021],
     fitness_station: [standard('#9c8074'), .022],
     pitch: [standard('#617c66'), .024],
@@ -280,6 +311,9 @@ export function buildWorld() {
     }
   }
   district.areas.forEach(areaDetails)
+  for (const [i, [x, z]] of ([[884, -57], [889.5, -55], [894.8, -61], [881, -62], [898, -58]] as Point[]).entries()) {
+    if (!isBlocked(x, z)) tree(x, z, 7.3 + i % 3, 54180 + i * 1987)
+  }
 
   // A paved forecourt with market stalls, inspired by the 2007 photograph.
   patch(walk, [[[-25, -319], [25, -320], [29, -304], [13, -291], [-22, -296], [-25, -319]]], .012)
@@ -437,10 +471,28 @@ export function buildWorld() {
   }
 
   const lampPaint = matte('#ffda95')
+  const lampGlow = canvasTexture(96, 96, ctx => {
+    const falloff = ctx.createRadialGradient(48, 48, 0, 48, 48, 48)
+    falloff.addColorStop(0, '#feab5265')
+    falloff.addColorStop(.20, '#f9ab5249')
+    falloff.addColorStop(.52, '#e5a65021')
+    falloff.addColorStop(1, '#df975000')
+    ctx.fillStyle = falloff
+    ctx.fillRect(0, 0, 96, 96)
+  })
+  const lampHalo = new T.MeshBasicMaterial({
+    map: lampGlow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+  })
   function lamp(x: number, z: number, tall = 6.5) {
     box(iron, x, tall / 2, z, .14, tall, .14)
     box(iron, x, tall - .02, z + 1, .19, .11, 2.13)
     box(lampPaint, x, tall - .06, z + 1.94, .50, .13, .34)
+    instance(lampHalo, shadeGeometry, x, .079, z + 1.66, tall * 1.75, 1, tall * 1.47)
+  }
+
+  for (const [x, z] of [[-16.9, -311.7], [4.6, -312.8], [148.8, -11.2], [217, 6.5],
+    [320, -26.8], [410.2, -29], [568, -47], [779, -59], [896, -76], [1097, -95], [1224, -137]]) {
+    lamp(x, z, 5.1)
   }
 
   for (const [index, point] of district.points.entries()) {
@@ -587,5 +639,13 @@ export function buildWorld() {
       scene.add(rack)
     }
   }
-  return { scene, markers }
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const updateSpirits = buildSpirits(scene)
+  return {
+    scene, markers,
+    update(player: { x: number; z: number }, seconds: number) {
+      if (!reducedMotion) water.uniforms.waterTime.value = seconds
+      updateSpirits(player, seconds)
+    },
+  }
 }

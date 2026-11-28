@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b292d">
-<meta name="description" content="Пройди от метро «Озерки» до проспекта Художников и собери пропавшую кассету в 3D-квесте по улице Сикейроса летом 2007 года.">
+<meta name="description" content="Собери пропавшую кассету и выслушай обитателей дворов на улице Сикейроса. Петербургская история, лето 2007 года.">
 <title>Сикейроса — кассета до полуночи</title>
 </head>
 <body>
@@ -14,7 +14,7 @@
     <div class="intro-card">
       <p class="eyebrow"><span></span> Озерки · лето 2007</p>
       <h1 id="title">Кассета<br>до полуночи</h1>
-      <p class="introduction">От метро «Озерки» до проспекта Художников. Пройди Сикейроса и собери две записи, пока получатель ждёт у «Сосновского».</p>
+      <p class="introduction">На кассете записались звуки, которых никто не помнит. Собери две стороны ленты по дороге от «Озерков» до Художников. Кто-то из дворовых обитателей узнает запись.</p>
       <div class="actions">
         <button id="start-quest" class="primary">Начать квест</button>
         <button id="free-walk">Свободная прогулка</button>
@@ -44,7 +44,8 @@
     <div class="objective">
       <p id="progress-text" class="step-label"></p>
       <p id="objective-text" role="status"></p>
-      <button id="inspect-button" class="primary" hidden>Осмотреть <kbd>E</kbd></button>
+      <p id="spirit-cue" class="spirit-cue" role="status" hidden></p>
+      <button id="inspect-button" class="primary" hidden><span id="inspect-label">Осмотреть</span> <kbd>E</kbd></button>
     </div>
     <div id="touch-controls" role="group" aria-label="Движение">
       <button data-motion="KeyW" aria-label="Вперёд">↑</button>
@@ -61,6 +62,7 @@
       <div class="actions">
         <button id="resume" class="primary">Продолжить</button>
         <button id="switch-view" aria-pressed="false">Вид сверху</button>
+        <button id="street-sound" aria-pressed="true">Звуки улицы включены</button>
         <button id="main-menu">В главное меню</button>
       </div>
     </div>
@@ -71,6 +73,8 @@
       <h2 id="notebook-title">Записка</h2>
       <p id="note-clue"></p>
       <ul id="inventory"></ul>
+      <h3>Встречи во дворах</h3>
+      <ul id="sightings"></ul>
       <div class="actions"><button id="close-notebook" class="primary">Вернуться на улицу</button></div>
     </div>
   </section>
@@ -101,6 +105,15 @@
         <button id="collect" class="primary"></button>
         <button id="close-interaction">Выйти</button>
       </div>
+    </div>
+  </section>
+
+  <section id="encounter" class="screen modal" aria-labelledby="encounter-title" hidden>
+    <div class="panel">
+      <p id="encounter-place" class="eyebrow"></p>
+      <h2 id="encounter-title"></h2>
+      <p id="encounter-line"></p>
+      <div class="actions"><button id="close-encounter" class="primary">Продолжить путь</button></div>
     </div>
   </section>
 

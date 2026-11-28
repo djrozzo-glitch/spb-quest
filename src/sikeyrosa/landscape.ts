@@ -91,7 +91,7 @@ export function plantingMaterials() {
       ctx.drawImage(image, (index % 2) * span + 3, Math.floor(index / 2) * span + 3, span - 6, span - 6, 0, 0, side, side)
     })
     const material = new T.MeshBasicMaterial({
-      map, color: ['#e0e1c3', '#e2e7cb', '#d8ddc8', '#d1dbc1'][index],
+      map, color: ['#9aab91', '#9eb095', '#8c9f92', '#a3aa92'][index],
       side: T.DoubleSide, alphaTest: .39, alphaToCoverage: true, toneMapped: false,
     })
     material.name = name + ' foliage'
