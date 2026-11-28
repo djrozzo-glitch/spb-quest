@@ -2,13 +2,28 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
-import { district, extent, inArea, stages, type Area, type Point } from './district'
+import { plantingMaterials, terrainMaterials } from './landscape'
+import { district, extent, inArea, isBlocked, stages, type Area, type Point } from './district'
 
 type Vertex = readonly [number, number, number]
 type Batch = { vertices: number[]; uv: number[]; colors: number[] }
 const boxGeometry = new T.BoxGeometry(1, 1, 1)
-const trunkGeometry = new T.CylinderGeometry(.36, .54, 1, 6)
-const canopyGeometry = new T.IcosahedronGeometry(.65, 1)
+const trunkGeometry = new T.CylinderGeometry(.28, .51, 1, 8)
+const crownGeometry = new T.PlaneGeometry(1, 1)
+const shadeGeometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+
+const tuft = new T.BufferGeometry()
+tuft.setAttribute('position', new T.Float32BufferAttribute([
+  -.13, 0, 0, -.10, 0, 0, -.21, .23, .008,
+  -.035, 0, -.037, .008, 0, -.053, .027, .29, -.17,
+  .045, 0, .088, .075, 0, .101, .16, .18, .164,
+  .103, 0, -.085, .121, 0, -.105, .21, .20, -.135,
+], 3))
+const bladeBase = new T.Color('#46572e')
+const bladeTips = ['#6f803c', '#829149', '#728a51', '#969759'].map(color => new T.Color(color))
+tuft.setAttribute('color', new T.Float32BufferAttribute(
+  bladeTips.flatMap(tip => [bladeBase.r, bladeBase.g, bladeBase.b, bladeBase.r, bladeBase.g, bladeBase.b, tip.r, tip.g, tip.b]), 3))
+tuft.computeVertexNormals()
 
 const standard = (color: string, map?: T.Texture) =>
   new T.MeshStandardMaterial({ color, map, roughness: .93, side: T.DoubleSide })
@@ -28,42 +43,49 @@ function polygon(rings: Point[][]) {
   return new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)
 }
 
-function repeat(texture: T.Texture) {
-  texture.wrapS = texture.wrapT = T.RepeatWrapping
-  return texture
-}
-
 export function buildWorld() {
   const scene = new T.Scene()
-  scene.background = new T.Color('#8395ad')
-  scene.fog = new T.FogExp2('#8694a9', .00215)
-  scene.add(new T.HemisphereLight('#c1daef', '#695d64', 2.12))
-  const sun = new T.DirectionalLight('#ffe2b3', 1.55)
-  sun.position.set(-300, 145, -260)
+  scene.background = new T.Color('#b4c9d5')
+  scene.fog = new T.FogExp2('#b4c7d1', .00175)
+  scene.add(new T.HemisphereLight('#e6eff8', '#888478', 2.03))
+  const sun = new T.DirectionalLight('#ffe7c9', 1.65)
+  sun.position.set(-300, 219, -240)
   scene.add(sun)
   const sky = new T.Mesh(new T.SphereGeometry(1950, 32, 20), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false,
     uniforms: {
-      zenith: { value: new T.Color('#354768') },
-      horizon: { value: new T.Color('#b7a2a3') },
+      zenith: { value: new T.Color('#7398bd') },
+      horizon: { value: new T.Color('#d1dce0') },
     },
     vertexShader: 'varying vec3 skyPosition; void main(){skyPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
       varying vec3 skyPosition; uniform vec3 zenith; uniform vec3 horizon;
+      float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 p) {
+        vec2 i=floor(p), t=fract(p);
+        t=t*t*(3.-2.*t);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),t.x),mix(hash(i+vec2(0,1)),hash(i+1.),t.x),t.y);
+      }
       void main() {
         vec3 ray=normalize(skyPosition);
-        float h=pow(max(0.,ray.y),.39);
-        float sun=pow(max(0.,dot(ray,normalize(vec3(-.78,.1,-.5)))),18.);
-        gl_FragColor=vec4(mix(horizon,zenith,h)+vec3(.14,.061,.013)*sun,1.);
+        float h=pow(max(0.,ray.y),.45);
+        float sun=pow(max(0.,dot(ray,normalize(vec3(-.77,.35,-.51)))),15.);
+        vec2 layer=ray.xz/(max(ray.y,0.)+.31)*2.8;
+        float cloud=noise(layer)*.51+noise(layer*2.13)*.27+noise(layer*4.31)*.13+noise(layer*8.61)*.07;
+        cloud=smoothstep(.45,.70,cloud)*smoothstep(.01,.22,ray.y)*.79;
+        vec3 sky=mix(horizon,zenith,h)+vec3(.12,.073,.036)*sun;
+        gl_FragColor=vec4(mix(sky,vec3(.82,.86,.88),cloud),1.);
         #include <colorspace_fragment>
       }`,
   }))
   sky.position.set(550, 0, -100)
   scene.add(sky)
 
-  const asphalt = standard('#575b66')
-  const walk = standard('#a8a29e')
-  const serviceRoad = standard('#7c7980')
+  const terrain = terrainMaterials()
+  const planting = plantingMaterials()
+  const asphalt = terrain.road
+  const walk = terrain.path
+  const serviceRoad = terrain.sideRoad
   const medianPaint = standard('#d9ccab')
   const rail = standard('#625e60')
   const iron = standard('#535a65')
@@ -77,22 +99,29 @@ export function buildWorld() {
   const paper = matte('#e5c99a')
   const stripe = matte('#fff1c2')
   const green = standard('#566b5c')
-  const foliage = ['#687e65', '#536f62', '#7f8967', '#516455'].map(c => standard(c))
   const roof = standard('#66686f')
+  const kioskMetal = standard('#c1c1b7')
+  const shopGlass = standard('#43535a')
+  const canopyMetal = standard('#686e60')
+  const warmPaper = matte('#e4d6aa')
   const markers: T.Group[] = []
   const batches = new Map<T.Material, Batch>()
   const patches = new Map<T.Material, T.BufferGeometry[]>()
   const props = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
-  const quaternion = new T.Quaternion(), axis = new T.Vector3(0, 1, 0)
+  const quaternion = new T.Quaternion(), tilt = new T.Quaternion()
+  const axis = new T.Vector3(0, 1, 0), roll = new T.Vector3(0, 0, 1)
 
   function quad(material: T.Material, vertices: readonly [Vertex, Vertex, Vertex, Vertex], u = 1, v = 1,
     u0 = 0, v0 = 0, color?: T.Color) {
     let batch = batches.get(material)
     if (!batch) batches.set(material, batch = { vertices: [], uv: [], colors: [] })
     const tex = [[u0, v0], [u0 + u, v0], [u0 + u, v0 + v], [u0, v0 + v]]
+    const tile = terrain.metres.get(material)
     for (const index of [0, 1, 2, 0, 2, 3]) {
-      batch.vertices.push(...vertices[index])
-      batch.uv.push(...tex[index])
+      const vertex = vertices[index]
+      batch.vertices.push(...vertex)
+      if (tile) batch.uv.push(vertex[0] / tile, -vertex[2] / tile)
+      else batch.uv.push(...tex[index])
       if (color) batch.colors.push(color.r, color.g, color.b)
     }
   }
@@ -101,15 +130,23 @@ export function buildWorld() {
     let batch = patches.get(material)
     if (!batch) patches.set(material, batch = [])
     const geom = polygon(rings).translate(0, y, 0)
+    const tile = terrain.metres.get(material)
+    if (tile) {
+      const positions = geom.getAttribute('position')
+      const uv = geom.getAttribute('uv')
+      for (let i = 0; i < positions.count; i++) uv.setXY(i, positions.getX(i) / tile, -positions.getZ(i) / tile)
+    }
     batch.push(geom)
   }
 
-  function instance(material: T.Material, geometry: T.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0) {
+  function instance(material: T.Material, geometry: T.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0, lean = 0) {
     let kinds = props.get(material)
     if (!kinds) props.set(material, kinds = new Map())
     let matrices = kinds.get(geometry)
     if (!matrices) kinds.set(geometry, matrices = [])
-    matrices.push(new T.Matrix4().compose(new T.Vector3(x, y, z), quaternion.setFromAxisAngle(axis, yaw), new T.Vector3(sx, sy, sz)))
+    quaternion.setFromAxisAngle(axis, yaw)
+    if (lean) quaternion.multiply(tilt.setFromAxisAngle(roll, lean))
+    matrices.push(new T.Matrix4().compose(new T.Vector3(x, y, z), quaternion, new T.Vector3(sx, sy, sz)))
   }
 
   const box = (mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) =>
@@ -138,39 +175,68 @@ export function buildWorld() {
     }
   }
 
-  function tree(x: number, z: number, size: number, index: number) {
-    instance(wood, trunkGeometry, x, size * .49, z, .43, size * .98, .43)
-    instance(foliage[index % foliage.length], canopyGeometry, x, size * .85, z, size * .66, size * .59, size * .66, index)
-    if (size > 6) instance(foliage[(index + 1) % foliage.length], canopyGeometry, x + 1.3, size * .71, z - .6, size * .42, size * .48, size * .44)
+  const trees: Point[] = []
+  function tree(x: number, z: number, size: number, seed: number, shrub = false) {
+    const random = randomSeed(seed)
+    const variety = shrub ? 3 : Math.floor(random() * 3)
+    const wide = size * [.70, .96, .53, 1.25][variety]
+    const high = size * [.77, .73, .91, .96][variety]
+    const mid = size - high * .49
+    const spin = random() * Math.PI
+    const driftX = (random() - .5) * size * .11
+    const driftZ = (random() - .5) * size * .11
+    if (!shrub) {
+      const trunk = size * .47
+      const girth = size * [.036, .053, .042][variety]
+      const bark = planting.bark[variety]
+      instance(bark, trunkGeometry, x, trunk * .5, z, girth, trunk, girth, spin, .017)
+      for (const sign of [-1, 1]) {
+        const spread = sign * size * .074
+        instance(bark, trunkGeometry, x + Math.cos(spin) * spread, size * .39,
+          z - Math.sin(spin) * spread, girth * .44, size * .24, girth * .44, spin, -.62 * sign)
+      }
+    }
+    for (let n = 0; n < (shrub ? 3 : 4); n++) {
+      const width = wide * (.89 + random() * .18)
+      instance(planting.leaves[variety], crownGeometry, x + driftX, mid + (random() - .5) * size * .04,
+        z + driftZ, width, high * (.94 + random() * .11), 1, spin + n * Math.PI / (shrub ? 3 : 4))
+    }
+    instance(planting.shadow, shadeGeometry, x + size * .16, .014, z + size * .10, wide * 1.28, 1, wide * 1.05, -.67)
+    trees.push([x, z])
   }
 
-  const earth = standard('#8d897f', repeat(canvasTexture(128, 128, ctx => {
-    const random = randomSeed(1218)
-    ctx.fillStyle = '#d3cab7'
-    ctx.fillRect(0, 0, 128, 128)
-    for (let i = 0; i < 2800; i++) {
-      ctx.fillStyle = i % 2 ? '#fff3d827' : '#50555b1e'
-      ctx.fillRect(random() * 128, random() * 128, 1 + random() * 3, 1 + random() * 2)
-    }
-  })))
-  earth.map!.repeat.set(140, 82)
   const [x0, z0, x1, z1] = district.bounds
-  const ground = new T.Mesh(new T.PlaneGeometry(x1 - x0 + 240, z1 - z0 + 240), earth)
-  ground.position.set((x0 + x1) / 2, -.02, (z0 + z1) / 2)
-  ground.rotation.x = -Math.PI / 2
-  scene.add(ground)
+  patch(terrain.earth, [[[x0 - 120, z0 - 120], [x1 + 120, z0 - 120], [x1 + 120, z1 + 120],
+    [x0 - 120, z1 + 120], [x0 - 120, z0 - 120]]], -.02)
+  const lawnKinds = new Set(['grass', 'park', 'wood'])
+  const routeRoad = district.lines.filter(line => line.name === 'улица Сикейроса')
+  const clearways = district.lines.filter(line => line.kind === 'road' || line.kind === 'crossing' ||
+    line.kind === 'footway' || line.kind === 'path' || line.kind === 'track' || line.kind === 'tram')
+
+  function beside(x: number, z: number, points: readonly Point[], radius: number) {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i]
+      if (x < Math.min(ax, bx) - radius || x > Math.max(ax, bx) + radius ||
+          z < Math.min(az, bz) - radius || z > Math.max(az, bz) + radius) continue
+      const dx = bx - ax, dz = bz - az
+      const length = dx * dx + dz * dz
+      const t = length ? T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / length, 0, 1) : 0
+      if ((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 < radius ** 2) return true
+    }
+    return false
+  }
 
   const surfaces: Record<string, [T.Material, number]> = {
-    grass: [standard('#737c62'), .001],
-    park: [standard('#6f7b67'), .002],
-    wood: [standard('#687765'), .003],
+    grass: [terrain.grass, .001],
+    park: [terrain.park, .002],
+    wood: [terrain.forestFloor, .003],
     parking: [serviceRoad, .018],
     water: [standard('#526e84'), .005],
     playground: [standard('#a88778'), .021],
     fitness_station: [standard('#9c8074'), .022],
     pitch: [standard('#617c66'), .024],
     track: [standard('#8e6d65'), .012],
-    plaza: [walk, .025],
+    plaza: [terrain.paving, .025],
   }
 
   function areaDetails(area: Area, index: number) {
@@ -179,11 +245,31 @@ export function buildWorld() {
     const [left, top, right, bottom] = extent(area.rings[0])
     const cx = (left + right) / 2, cz = (top + bottom) / 2
     const random = randomSeed(index + 8913)
-    if (area.kind === 'wood') {
-      const count = Math.min(24, Math.round((right - left) * (bottom - top) / 175))
-      for (let n = 0; n < count; n++) {
-        const x = left + (right - left) * random(), z = top + (bottom - top) * random()
-        if (inArea([x, z], area.rings)) tree(x, z, 4.6 + 4.5 * random(), index + n)
+    if (lawnKinds.has(area.kind)) {
+      const span = right - left, depth = bottom - top
+      const wooded = area.kind === 'wood'
+      const alongRoute = routeRoad.some(line => beside(cx, cz, line.points, 90 + Math.hypot(span, depth) * .5))
+      const treeCount = Math.min(wooded ? 46 : 11, Math.floor(span * depth / (wooded ? 89 : 285)))
+      const tuftCount = alongRoute && !wooded ? Math.min(175, Math.round(span * depth / 6)) : 0
+      for (let n = 0; n < treeCount + tuftCount; n++) {
+        const x = left + span * random(), z = top + depth * random()
+        if (!inArea([x, z], area.rings) || isBlocked(x, z)) continue
+        const plantingTree = n < treeCount
+        if (clearways.some(line => beside(x, z, line.points,
+          line.kind === 'road' ? (line.width ?? 4.4) * .5 + 2.7 : plantingTree ? 1.65 : 1.1))) continue
+        const seed = buildingSeed(area.id) + n * 8191
+        if (plantingTree) {
+          if (trees.some(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 < 13)) continue
+          if (!wooded && !alongRoute && seed % 3 !== 0) continue
+          const shrub = !wooded && seed % 4 === 0
+          tree(x, z, shrub ? .86 + random() * .63 : 5.8 + random() * (wooded ? 5.5 : 6.7), seed, shrub)
+        } else {
+          for (let j = 0; j < 3; j++) {
+            const height = .24 + random() * .56
+            instance(planting.blade, tuft, x + (random() - .5) * .67, y, z + (random() - .5) * .67,
+              .5 + random() * .52, height, .5 + random() * .53, random() * Math.PI * 2)
+          }
+        }
       }
     }
     if ((area.kind === 'playground' || area.kind === 'fitness_station') && inArea([cx, cz], area.rings)) {
@@ -194,6 +280,13 @@ export function buildWorld() {
     }
   }
   district.areas.forEach(areaDetails)
+
+  // A paved forecourt with market stalls, inspired by the 2007 photograph.
+  patch(walk, [[[-25, -319], [25, -320], [29, -304], [13, -291], [-22, -296], [-25, -319]]], .012)
+  const awning = new T.CylinderGeometry(1, 1, 1, 12, 1, true, 0, Math.PI * .47).rotateZ(Math.PI / 2)
+  for (const [x, z, long, yaw] of [[-22.9, -307.5, 17.5, -.32], [-9.1, -298.2, 15.4, -.38]]) {
+    instance(canopyMetal, awning, x, 3.73, z, long, 1.11, 1.60, yaw)
+  }
 
   const { finishFacade, balconySurface } = facadeMaterials()
   for (const building of district.buildings) {
@@ -312,7 +405,7 @@ export function buildWorld() {
     } else if (kind === 'tram') {
       for (const side of [-.75, .75]) strip(points, rail, .095, .064, side)
     } else if (sidewalkKinds.has(kind)) {
-      strip(points, walk, kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, kind === 'crossing' ? .055 : .033)
+      strip(points, kind === 'pedestrian' || kind === 'steps' ? terrain.paving : walk, kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, kind === 'crossing' ? .055 : .033)
       if (kind === 'crossing') {
         for (let i = 1; i < points.length; i++) {
           const [x, z] = points[i - 1], [tx, tz] = points[i]
@@ -324,7 +417,7 @@ export function buildWorld() {
         }
       }
     } else if (kind === 'tree_row') {
-      for (const [index, [x, z]] of points.entries()) tree(x, z, 5.0 + index % 3, index)
+      for (const [index, [x, z]] of points.entries()) tree(x, z, 6.2 + index % 5, buildingSeed(line.id) + index * 8191)
     } else {
       const solid = kind === 'wall' || kind === 'retaining_wall' || kind === 'hedge'
       for (let i = 1; i < points.length; i++) {
@@ -352,7 +445,7 @@ export function buildWorld() {
 
   for (const [index, point] of district.points.entries()) {
     const [x, z] = point.at
-    if (point.kind === 'tree') tree(x, z, 4.7 + index % 5, index)
+    if (point.kind === 'tree') tree(x, z, 5.9 + index % 6, buildingSeed(point.id))
     else if (point.kind === 'street_lamp') lamp(x, z)
     else if (point.kind === 'bench') bench(x, z)
     else if (point.kind === 'stop' || point.kind === 'shelter') {
@@ -373,21 +466,82 @@ export function buildWorld() {
     }
   }
 
-  function label(text: string, fg: string, bg: string, width: number) {
-    const texture = canvasTexture(768, 156, ctx => {
+  function labelTexture(text: string, fg: string, bg: string) {
+    return canvasTexture(768, 156, ctx => {
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, 768, 156)
       ctx.strokeStyle = '#ffffff84'
       ctx.lineWidth = 2
       ctx.strokeRect(8, 8, 752, 140)
       ctx.fillStyle = fg
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
       ctx.font = '700 48px Arial'
       ctx.fillText(text, 384, 78, 713)
     })
-    const sprite = new T.Sprite(new T.SpriteMaterial({ map: texture, depthWrite: false, fog: true }))
+  }
+
+  function label(text: string, fg: string, bg: string, width: number) {
+    const sprite = new T.Sprite(new T.SpriteMaterial({ map: labelTexture(text, fg, bg), depthWrite: false, fog: true }))
     sprite.scale.set(width, width * .2031, 1)
     return sprite
+  }
+
+  function kiosk(x: number, z: number, title: string, color: string) {
+    box(kioskMetal, x, 1.19, z, 3.15, 2.38, 1.85)
+    box(kioskMetal, x, 2.44, z, 3.39, .12, 2.14)
+    box(shopGlass, x, 1.43, z + .93, 2.78, 1.44, .035)
+    box(warmPaper, x, 1.86, z + .96, 2.60, .027, .04)
+    const magazines = ['#9e4b36', '#b9aba4', '#caa765', '#56768e', '#41645e', '#bccaaf'].map(matte)
+    for (let shelf = 0; shelf < 2; shelf++) for (let slot = 0; slot < 10; slot++) {
+      const ink = magazines[(slot * 7 + shelf * 4) % magazines.length]
+      box(ink, x - 1.12 + slot * .25, 1.07 + shelf * .40, z + .96, .17, .22, .012)
+    }
+    const sign = new T.Mesh(crownGeometry, new T.MeshBasicMaterial({ map: labelTexture(title, '#fff3d7', color) }))
+    sign.position.set(x, 2.21, z + .95)
+    sign.scale.set(2.75, .33, 1)
+    scene.add(sign)
+  }
+  kiosk(-15.4, -314.3, 'ГАЗЕТЫ И ЖУРНАЛЫ', '#763d30')
+  kiosk(1.9, -316.1, 'CD · MP3 · КАССЕТЫ', '#344e62')
+
+  const tyre = standard('#28282a')
+  const hub = standard('#aaa8a2')
+  const bumper = standard('#393c3d')
+  const tailLight = matte('#8b332e')
+  const headLight = matte('#c8cbc2')
+  const wheel = new T.CylinderGeometry(.34, .34, .185, 12).rotateX(Math.PI / 2)
+  const parkedColors = ['#70413f', '#525f5a', '#9d9a8f', '#343d50', '#b9a481', '#b79a53'].map(color => standard(color))
+
+  function parkedCar(x: number, z: number, yaw: number, color: T.Material, van = false) {
+    const part = (material: T.Material, dx: number, y: number, dz: number, w: number, h: number, d: number) =>
+      box(material, x + dx * Math.cos(yaw) + dz * Math.sin(yaw), y,
+        z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, h, d, yaw)
+    const end = van ? 2.5 : 2.02
+    part(color, 0, .64, 0, end * 2, van ? .72 : .60, van ? 1.92 : 1.64)
+    const cabin = van ? 3.49 : 1.93
+    part(shopGlass, -.25, van ? 1.42 : 1.07, 0, cabin, van ? .84 : .46, van ? 1.80 : 1.44)
+    part(color, -.29, van ? 1.91 : 1.33, 0, cabin + .05, .13, van ? 1.87 : 1.47)
+    for (const pillar of van ? [-1.94, -.73, .45, 1.46] : [-1.26, -.25, .72]) {
+      part(color, pillar, van ? 1.41 : 1.07, 0, .105, van ? .91 : .47, van ? 1.84 : 1.47)
+    }
+    for (const side of [-1, 1]) {
+      part(bumper, side * end, .43, 0, .14, .17, van ? 1.94 : 1.66)
+      for (const lamp of [-1, 1]) part(side === 1 ? headLight : tailLight,
+        side * (end + .006), .72, lamp * .57, .04, .13, .26)
+      for (const axle of [-1, 1]) {
+        const dx = axle * (van ? 1.55 : 1.28), dz = side * (van ? .94 : .80)
+        instance(tyre, wheel, x + dx * Math.cos(yaw) + dz * Math.sin(yaw), .34,
+          z - dx * Math.sin(yaw) + dz * Math.cos(yaw), 1, 1, 1, yaw)
+        part(hub, dx, .34, dz + side * .084, .25, .25, .035)
+      }
+    }
+  }
+
+  parkedCar(73, -328, 1.21, parkedColors[5], true)
+  for (let i = 0; i < 7; i++) {
+    const x = 552 + i * 5
+    parkedCar(x, -102.5 - (x - 552) * .09, -1.64, parkedColors[i % 5])
   }
 
   for (const [index, stage] of stages.entries()) {
