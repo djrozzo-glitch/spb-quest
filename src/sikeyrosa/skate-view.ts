@@ -2,6 +2,7 @@ import * as T from 'three'
 import { canvasTexture } from '../facade'
 import { isBlocked } from './district'
 import { makeAvatar } from './skate-avatar'
+import { fitMeshyDeck, loadMeshyDeck } from './skate-meshy'
 import { skateSpots, type Bank, type Skate } from './skate'
 
 const paint = (color: string, map?: T.Texture) => new T.MeshStandardMaterial({ color, map: map ?? null, roughness: .87 })
@@ -77,9 +78,13 @@ export function skateView(scene: T.Scene, pavement: T.Material) {
   const frame = new T.Group(), deck = new T.Group(), figure = new T.Group()
   rider.add(frame)
   frame.add(deck, figure)
-  figure.position.y = .111
-  const wheels = boardModel(deck)
+  let deckHeight = .111
+  figure.position.y = deckHeight
+  const stockDeck = new T.Group()
+  deck.add(stockDeck)
+  const wheels = boardModel(stockDeck)
   const avatar = makeAvatar(figure)
+  let deckLoad: Promise<void> | undefined
 
   const trim = paint(lime), sides = paint('#47665c'), steel = paint('#b3b9b7')
   const plywood = paint('#ddd2ae', canvasTexture(256, 256, ctx => {
@@ -148,6 +153,16 @@ export function skateView(scene: T.Scene, pavement: T.Material) {
 
   return {
     root, avatar,
+    loadDefault() {
+      deckLoad ??= loadMeshyDeck().then(gltf => {
+        const fitted = fitMeshyDeck(gltf.scene)
+        fitted.alignment.name = 'Meshy skateboard'
+        deck.add(fitted.alignment)
+        deckHeight = fitted.standingHeight
+        stockDeck.visible = false
+      }).catch(error => { console.warn('Built-in skateboard unavailable', error) })
+      return Promise.all([avatar.loadDefault(), deckLoad])
+    },
     render(camera: T.PerspectiveCamera, board: Skate, orbit: number, delta: number, immediate = false) {
       clock += delta
       rider.position.set(board.x, board.y + .05, board.z)
@@ -156,7 +171,7 @@ export function skateView(scene: T.Scene, pavement: T.Material) {
       frame.rotation.x = board.air ? Math.max(-.31, Math.min(.30, board.vertical * .075)) : -Math.atan2(board.slope, 1 + board.speed) * .86
       const flip = board.trick === 'Кикфлип' && board.air ? Math.min(1, board.airTime / .50) : 0
       deck.rotation.z = flip * Math.PI * 2
-      figure.position.y = .111 + Math.sin(flip * Math.PI) * .119
+      figure.position.y = deckHeight + Math.sin(flip * Math.PI) * .119
       for (const wheel of wheels) wheel.rotation.x -= board.speed * delta / .031
       avatar.pose(board, clock, delta)
       shadow.position.x = board.x

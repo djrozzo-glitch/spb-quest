@@ -48,14 +48,14 @@ export function rideHeight(x: number, z: number) {
   return 0
 }
 
-export type Trick = 'Олли' | 'Кикфлип' | 'Грайнд'
+export type Trick = 'Олли' | 'Кикфлип' | 'Грайнд' | 'Сальто'
 export type Skate = {
   x: number; z: number; yaw: number; y: number; speed: number; vertical: number
   air: boolean; airTime: number; slope: number; steer: number; push: number
   trick: Trick | null; rail: Rail | null; grindDistance: number
   score: number; last: { label: Trick; points: number; id: number } | null
 }
-export type SkateInput = { push: boolean; brake: boolean; steer: number; action?: 'jump' | 'flip' }
+export type SkateInput = { push: boolean; brake: boolean; steer: number; action?: 'jump' | 'flip' | 'backflip' }
 
 export function startSkate(spot = 0): Skate {
   const [x, z] = skateSpots[spot].at
@@ -79,7 +79,8 @@ function leaveRail(board: Skate, up: number) {
 function beginJump(board: Skate, trick: Trick) {
   board.air = true
   board.airTime = 0
-  board.vertical = Math.max(3.6, 3.72 + board.speed * .078 + board.slope)
+  const lift = trick === 'Сальто' ? 5.15 : 3.72 + board.speed * .078
+  board.vertical = Math.max(lift - .12, lift + board.slope)
   board.trick = trick
 }
 
@@ -90,9 +91,11 @@ function obstructed(x: number, z: number, board: Skate) {
 
 export function updateSkate(board: Skate, input: SkateInput, delta: number) {
   if (input.action) {
-    if (board.rail) leaveRail(board, 3.05)
-    else if (!board.air) beginJump(board, input.action === 'flip' ? 'Кикфлип' : 'Олли')
-    else if (input.action === 'flip' && board.airTime < .23 && board.vertical > .45) board.trick = 'Кикфлип'
+    if (board.rail) {
+      leaveRail(board, input.action === 'backflip' ? 4.95 : 3.05)
+      if (input.action === 'backflip') board.trick = 'Сальто'
+    } else if (!board.air) beginJump(board, input.action === 'backflip' ? 'Сальто' : input.action === 'flip' ? 'Кикфлип' : 'Олли')
+    else if (input.action === 'flip' && board.trick !== 'Сальто' && board.airTime < .23 && board.vertical > .45) board.trick = 'Кикфлип'
   }
   const steps = Math.max(1, Math.ceil(delta / .012))
   const dt = delta / steps
@@ -126,7 +129,7 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number) {
       board.airTime += dt
       board.vertical -= 10.9 * dt
       board.y += board.vertical * dt
-      const rail = board.speed >= 2.4 && board.vertical < .65 && Math.abs(Math.sin(board.yaw)) > .76
+      const rail = board.trick !== 'Сальто' && board.speed >= 2.4 && board.vertical < .65 && Math.abs(Math.sin(board.yaw)) > .76
         ? rails.find(item => board.x >= item.x && board.x <= item.x + item.length &&
           Math.abs(board.z - item.z) < .22 && Math.abs(board.y - item.height) < .13) : undefined
       if (rail) {
@@ -138,7 +141,9 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number) {
         board.trick = null
         board.grindDistance = 0
       } else if (board.y <= ground && (board.vertical <= 0 || board.y < ground - .03)) {
-        if (board.trick && board.airTime > .36) {
+        if (board.trick === 'Сальто') {
+          if (board.airTime >= .81) award(board, 'Сальто', 250)
+        } else if (board.trick && board.airTime > .36) {
           const completed = board.trick === 'Кикфлип' && board.airTime < .49 ? 'Олли' : board.trick
           award(board, completed, completed === 'Кикфлип' ? 120 : 40)
         }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Skate } from './skate'
+import { loadMeshyRider, makeMeshyRider } from './skate-meshy'
 
 const material = (color: string) => new T.MeshStandardMaterial({ color, roughness: .86 })
 const up = new T.Vector3(0, 1, 0)
@@ -118,6 +119,8 @@ export function makeAvatar(parent: T.Group) {
   const imported = new T.Group()
   imported.rotation.y = Math.PI / 2
   parent.add(imported)
+  let builtin: ReturnType<typeof makeMeshyRider> | undefined
+  let builtinLoad: Promise<void> | undefined
   let root: T.Object3D | undefined
   let mixer: T.AnimationMixer | undefined
   const clips = new Map<string, T.AnimationAction>()
@@ -132,10 +135,20 @@ export function makeAvatar(parent: T.Group) {
     disposeModel(root)
     root = mixer = current = undefined
     clips.clear()
-    stock.body.visible = true
+    if (builtin) builtin.mount.visible = true
+    stock.body.visible = !builtin
   }
 
   return {
+    loadDefault() {
+      builtinLoad ??= loadMeshyRider().then(gltf => {
+        builtin = makeMeshyRider(gltf)
+        parent.add(builtin.mount)
+        builtin.mount.visible = !root
+        stock.body.visible = false
+      }).catch(error => { console.warn('Built-in skater unavailable', error) })
+      return builtinLoad
+    },
     async load(file: File) {
       const request = ++revision
       const bytes = await file.arrayBuffer()
@@ -160,6 +173,7 @@ export function makeAvatar(parent: T.Group) {
       imported.add(original)
       imported.rotation.y = Math.PI / 2
       stock.body.visible = false
+      if (builtin) builtin.mount.visible = false
       mixer = new T.AnimationMixer(model)
       for (const [state, pattern] of Object.entries({ idle: /idle|stand/i, push: /push/i, roll: /skate|ride|roll/i, air: /jump|ollie/i })) {
         const clip = gltf.animations.find(animation => pattern.test(animation.name))
@@ -170,7 +184,14 @@ export function makeAvatar(parent: T.Group) {
     reset() { revision++; remove() },
     rotate() { imported.rotation.y += Math.PI / 2 },
     pose(board: Skate, time: number, delta: number) {
-      if (!root) { stock.pose(board, time); return }
+      if (!root) {
+        if (builtin) builtin.pose(board, delta)
+        else {
+          stock.pose(board, time)
+          stock.body.rotation.x = board.air && board.trick === 'Сальто' ? Math.min(1, board.airTime / .90) * Math.PI * 2 : 0
+        }
+        return
+      }
       imported.rotation.z = board.steer * .11
       imported.position.y = board.air ? .035 : Math.sin(time * 10) * .015 * board.push
       const action = clips.get(board.air ? 'air' : board.push > .2 ? 'push' : board.speed > .5 ? 'roll' : 'idle') ?? clips.get('idle')

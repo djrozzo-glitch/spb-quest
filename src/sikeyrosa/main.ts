@@ -198,6 +198,7 @@ function resetRide(index: number, restart = false) {
 
 function beginRide() {
   toggleSkate(true)
+  void rideView?.loadDefault()
   if (webglAvailable) setView(false)
   resetRide(0, true)
   screen('skate')
@@ -404,7 +405,7 @@ get('skate-default').onclick = () => {
   modelRequest++
   rideView?.avatar.reset()
   modelActions.hidden = true
-  modelStatus.textContent = 'Тестовый герой снова на доске.'
+  modelStatus.textContent = 'Основной герой снова на доске.'
 }
 
 const listen = get<HTMLButtonElement>('listen')
@@ -449,12 +450,16 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
   button.addEventListener('lostpointercapture', () => held.delete(key))
 }
 
+const rideTricks = new Map<string, NonNullable<SkateInput['action']>>([
+  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'],
+])
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-ride]')) {
   const key = button.dataset.ride!
   button.addEventListener('pointerdown', event => {
     if (mode !== 'skate') return
     event.preventDefault()
-    if (key === 'Space' || key === 'KeyQ') pendingTrick = key === 'Space' ? 'jump' : 'flip'
+    const trick = rideTricks.get(key)
+    if (trick) pendingTrick = trick
     else {
       button.setPointerCapture(event.pointerId)
       held.add(key)
@@ -472,9 +477,10 @@ window.addEventListener('keydown', event => {
       held.add(code)
       return
     }
-    if (code === 'Space' || code === 'KeyQ') {
+    const trick = rideTricks.get(code)
+    if (trick) {
       event.preventDefault()
-      if (!event.repeat) pendingTrick = code === 'Space' ? 'jump' : 'flip'
+      if (!event.repeat) pendingTrick = trick
       return
     }
     if (event.repeat) return
