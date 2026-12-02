@@ -6,6 +6,7 @@ import { barriers, createStreetCollision } from './street-collision'
 import { districtSky, type SkateSky } from './sky'
 import { addPassages } from './passages'
 import { wallArt } from './wall-art'
+import { addYardProps } from './yard-props'
 import { addVehicles } from './vehicles-view'
 import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
@@ -644,6 +645,7 @@ export function buildWorld() {
     scene.add(group)
     markers.push(group)
   }
+  const updateYardProps = addYardProps(scene, collision)
 
   for (const [material, batch] of batches) {
     const geometry = new T.BufferGeometry()
@@ -683,6 +685,7 @@ export function buildWorld() {
     },
     update(player: { x: number; z: number }, seconds: number) {
       if (!reducedMotion) water.uniforms.waterTime.value = seconds
+      updateYardProps(reducedMotion ? 0 : seconds)
       updateSpirits(player, seconds, !bright)
     },
   }
