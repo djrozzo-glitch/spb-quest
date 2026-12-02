@@ -2,7 +2,11 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
-import { barriers, createStreetCollision } from './street-collision'
+import { createStreetCollision } from './street-collision'
+import { addTransit } from './transit'
+import { drawFences } from './wrought-fences'
+import { loggiaFacades } from './loggia-facades'
+import { roadClearance, zebraWidth } from './street-layout'
 import { districtSky, type SkateSky } from './sky'
 import { addPassages } from './passages'
 import { wallArt } from './wall-art'
@@ -71,7 +75,6 @@ export function buildWorld() {
   const sill = standard('#abaaa1')
   const stringcourse = standard('#aaa8a0')
   const reveal = standard('#8f8b82')
-  const signalLight = matte('#d48763')
   const paper = matte('#e5c99a')
   const stripe = matte('#fff1c2')
   const green = standard('#566b5c')
@@ -141,38 +144,7 @@ export function buildWorld() {
     }
   }
 
-  const paintedMetal = standard('#717b74', canvasTexture(256, 64, ctx => {
-    ctx.fillStyle = '#c4c7bb'
-    ctx.fillRect(0, 0, 256, 64)
-    for (let i = 0; i < 256; i++) {
-      ctx.fillStyle = i % 8 < 2 ? '#41453d36' : i % 8 < 4 ? '#fcf8e542' : '#77796c13'
-      ctx.fillRect(i, 0, 1, 64)
-    }
-  }))
-  for (const { a, b, kind, height, thickness } of barriers) {
-    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz)
-    const angle = Math.atan2(-dz, dx)
-    const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2
-    if (kind === 'wall' || kind === 'hedge') {
-      box(kind === 'hedge' ? green : concrete, x, height / 2, z, length, height, thickness, angle)
-      if (kind === 'wall') box(concrete, x, height - .035, z, length + .015, .07, thickness + .045, angle)
-      continue
-    }
-    if (kind === 'panels') {
-      box(paintedMetal, x, height * .52, z, length, height * .88, .06, angle)
-    } else {
-      const sections = Math.max(1, Math.round(length / .26))
-      for (let i = 1; i < sections; i++) {
-        box(iron, a[0] + dx * i / sections, height * .50, a[1] + dz * i / sections, .024, height * .86, .029, angle)
-      }
-    }
-    for (const y of [height * .19, height * .96]) box(iron, x, y, z, length, .044, .081, angle)
-    const posts = Math.max(1, Math.ceil(length / 2.25))
-    for (let n = 0; n <= posts; n++) {
-      const t = n / posts
-      box(iron, a[0] + dx * t, height / 2, a[1] + dz * t, thickness, height, thickness, angle)
-    }
-  }
+  drawFences(instance, concrete, green)
 
   const trees: Point[] = []
   function tree(x: number, z: number, size: number, seed: number, shrub = false) {
@@ -322,6 +294,7 @@ export function buildWorld() {
   }
 
   const { finishFacade } = facadeMaterials()
+  const loggias = loggiaFacades(box)
   const art = wallArt()
   const highlightedWalls: Record<string, readonly [face: number, along: number, design: number][]> = {
     'relation/5464969': [[4, .77, 0], [5, .32, 1]],
@@ -362,6 +335,8 @@ export function buildWorld() {
         const nx = (z - tz) / length, nz = (tx - x) / length
         const mx = (x + tx) / 2, mz = (z + tz) / 2
         const outward = inArea([mx + nx * .4, mz + nz * .4], building.rings) ? -1 : 1
+        const reconstructed = ring === building.rings[0] &&
+          loggias(building.id, [x, z], [tx, tz], nx * outward, nz * outward, levels, height, seed + i * 23)
         const phase = (seed + i * 17) % 4
         const ink = (seed ^ Math.imul(i, 13477)) >>> 0
         const curated = highlightedWalls[building.id]?.find(([face]) => face === i)
@@ -393,15 +368,18 @@ export function buildWorld() {
             if (high - low > 1) {
               painted = { first, last: first + cells }
               const { material: mural, u, v, w, h } = art.mural(design)
-              decal(mural, center - width / 2, center + width / 2, low, high, .013, u, v, w, h)
+              if (!reconstructed || curated) {
+                decal(mural, center - width / 2, center + width / 2, low, high, reconstructed ? .344 : .013, u, v, w, h)
+              }
             }
           }
           if (apt && (curated || ink % 11 < 2)) {
             const tag = art.tag((ink >>> 12) % 6)
             const a = length * (curated && curated[1] > .40 ? .12 : .66)
-            decal(tag.material, a, Math.min(length - .15, a + 1.33), floor + .12, floor + .78, .019, tag.u, tag.v, tag.w, tag.h)
+            decal(tag.material, a, Math.min(length - .15, a + 1.33), floor + .12, floor + .78, reconstructed ? .347 : .019, tag.u, tag.v, tag.w, tag.h)
           }
         }
+        if (reconstructed) continue
         for (let level = 0; level < stories; level++) {
           const bottom = floor + level * storyHeight
           const top = bottom + storyHeight
@@ -506,15 +484,22 @@ export function buildWorld() {
     } else if (kind === 'tram') {
       for (const side of [-.75, .75]) strip(points, rail, .095, .064, side)
     } else if (sidewalkKinds.has(kind)) {
-      strip(points, kind === 'pedestrian' || kind === 'steps' ? terrain.paving : walk, kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, kind === 'crossing' ? .055 : .033)
+      strip(points, kind === 'pedestrian' || kind === 'steps' ? terrain.paving : walk,
+        kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, .033)
       if (kind === 'crossing') {
+        let nextStripe = .30
         for (let i = 1; i < points.length; i++) {
-          const [x, z] = points[i - 1], [tx, tz] = points[i]
-          const distance = Math.hypot(tx - x, tz - z)
-          for (let step = .38; step < distance; step += .72) {
-            const f = step / distance
-            box(medianPaint, T.MathUtils.lerp(x, tx, f), .066, T.MathUtils.lerp(z, tz, f), .39, .012, 2.09, Math.atan2(z - tz, tx - x))
+          const [x,z] = points[i - 1], [tx,tz] = points[i]
+          const length = Math.hypot(tx - x, tz - z)
+          if (length < .03) continue
+          for (; nextStripe < length; nextStripe += .74) {
+            const f = nextStripe / length
+            const px = T.MathUtils.lerp(x, tx, f), pz = T.MathUtils.lerp(z, tz, f)
+            if (!roadClearance([px,pz], -.18)) {
+              box(medianPaint, px, .058, pz, .42, .010, zebraWidth, Math.atan2(z - tz, tx - x))
+            }
           }
+          nextStripe -= length
         }
       }
     } else if (kind === 'tree_row') {
@@ -560,22 +545,7 @@ export function buildWorld() {
     if (point.kind === 'tree') tree(x, z, 5.9 + index % 6, buildingSeed(point.id))
     else if (point.kind === 'street_lamp') lamp(x, z)
     else if (point.kind === 'bench') bench(x, z)
-    else if (point.kind === 'stop' || point.kind === 'shelter') {
-      box(iron, x, 1.29, z, .082, 2.58, .08)
-      box(paper, x, 2.39, z, .53, .27, .14)
-      if (point.kind === 'shelter' || point.name?.includes('Сикейроса')) {
-        box(iron, x + 1.45, 2.33, z - 1.0, 2.85, .12, 1.30)
-        collision.box(x + 1.45, z - 1.61, 2.72, .10, 2.32)
-        box(shelterGlass, x + 1.45, 1.20, z - 1.61, 2.72, 2.23, .10)
-        for (const offset of [.12, 2.75]) box(iron, x + offset, 1.15, z - 1.0, .10, 2.30, .11)
-        bench(x + 1.48, z - 1.27)
-      }
-    } else if (point.kind === 'traffic_signals') {
-      collision.circle(x, z, .10, 3.12)
-      box(iron, x, 1.51, z, .11, 3.02, .11)
-      box(iron, x, 2.80, z, .27, .63, .26)
-      box(signalLight, x, 2.96, z + .14, .12, .12, .04)
-    } else if (point.kind === 'waste_basket' || point.kind === 'telephone') {
+    else if (point.kind === 'waste_basket' || point.kind === 'telephone') {
       box(point.kind === 'telephone' ? paper : green, x, .40, z, .37, .79, .36)
     }
   }
@@ -621,6 +591,7 @@ export function buildWorld() {
   kiosk(1.9, -316.1, 'CD · MP3 · КАССЕТЫ', '#344e62')
 
   addVehicles(scene)
+  addTransit(scene, collision)
   addPassages(scene, collision.blocked)
 
   for (const [index, stage] of stages.entries()) {

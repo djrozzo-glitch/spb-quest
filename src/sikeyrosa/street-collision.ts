@@ -1,14 +1,14 @@
 import { carSurface, parkedCars } from './vehicles'
-import { district, isBlocked, type Point } from './district'
+import { district, inArea, isBlocked, type Point } from './district'
+import { pathClearance, roadClearance, zebraClearance } from './street-layout'
 
-export type BarrierKind = 'panels' | 'pickets' | 'wall' | 'hedge'
+export type BarrierKind = 'ornate' | 'cross' | 'low' | 'wall' | 'hedge'
 type Barrier = { a: Point; b: Point; height: number; thickness: number; kind: BarrierKind }
 const gates = district.points.filter(point => point.kind === 'gate')
-const clearFenceTypes = new Set(['krest', 'bars', 'metal', 'chain_link', 'wire', 'railing'])
 
-export const barriers = district.lines.flatMap(line => {
+const mappedBarriers = district.lines.flatMap(line => {
   const kind: BarrierKind | undefined = line.kind === 'fence'
-    ? clearFenceTypes.has(line.fenceType ?? '') ? 'pickets' : 'panels'
+    ? line.height !== undefined && line.height <= .65 ? 'low' : line.fenceType === 'krest' ? 'cross' : 'ornate'
     : line.kind === 'hedge' ? 'hedge'
     : line.kind === 'wall' || line.kind === 'retaining_wall' ? 'wall' : undefined
   if (!kind) return []
@@ -39,6 +39,35 @@ export const barriers = district.lines.flatMap(line => {
   }
   return parts
 })
+
+const lawnFronts = new Set(['way/23268793', 'way/23156958', 'way/23268767'])
+const frontageRailing: Barrier[] = []
+for (const building of district.buildings.filter(item => lawnFronts.has(item.id))) {
+  const ring = building.rings[0]
+  for (let i = 1; i < ring.length; i++) {
+    const [x,z] = ring[i - 1], [bx,bz] = ring[i]
+    const length = Math.hypot(bx-x,bz-z)
+    if (length < 11) continue
+    const tx = (bx-x)/length, tz = (bz-z)/length
+    const nx = -tz, nz = tx
+    const outside = inArea([(x+bx)/2 + nx * .35, (z+bz)/2 + nz * .35], building.rings) ? -1 : 1
+    if (nz * outside > -.64) continue
+    const at = (u: number): Point => [x + tx * u + nx * outside * 3.8, z + tz * u + nz * outside * 3.8]
+    const clear = (point: Point) => pathClearance(point, 1.18) && roadClearance(point, 1.1) &&
+      zebraClearance(point, .62) && !isBlocked(...point) && !gates.some(g => Math.hypot(g.at[0]-point[0],g.at[1]-point[1]) < 1.4)
+    const entries = length > 19 ? [length*.50] : []
+    let start: number | undefined
+    for (let u=.5; u < length; u+=.4) {
+      if (u + .9 < length && entries.every(entry => Math.abs(u-entry)>1.21) && clear(at(u))) {
+        start ??= u
+      } else if (start !== undefined) {
+        if (u-.4-start > 2.25) frontageRailing.push({ a:at(start), b:at(u-.4), height:.47, thickness:.06, kind:'low' })
+        start = undefined
+      }
+    }
+  }
+}
+export const barriers = [...mappedBarriers, ...frontageRailing]
 
 const wallFaces = [...barriers.filter(b => b.kind === 'wall' && b.height > 1.12),
   ...district.buildings.filter(building => building.kind !== 'roof' && building.kind !== 'canopy').flatMap(building =>
