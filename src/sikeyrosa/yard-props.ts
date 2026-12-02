@@ -204,15 +204,17 @@ export function addYardProps(scene: T.Scene, collision: ReturnType<typeof create
     },
     crt(group) {
       base(group, 2.6, .16, 1.05)
+      piece(group, dark, .65, .224, .01, 1.15, .128, .82, soft)
+      label(group, 'VHS', '', '#30343d', '#ddcd9c', .65, .223, .426, .37, .082)
       const models = [
-        { at: [-.66, .72, .033], s: 1.12, mat: cream, title: 'СИГНАЛА НЕТ', line: 'КАНАЛ 01' },
-        { at: [.65, .71, .01], s: .98, mat: blue, title: 'ПРЕВЕД', line: 'КАНАЛ 02' },
-        { at: [.12, 1.72, -.14], s: .97, mat: olive, title: 'МЫ В ЭФИРЕ?', line: 'КАНАЛ 03' },
+        { at: [-.66, .658, .033], s: 1.12, mat: cream, title: 'СИГНАЛА НЕТ', line: 'КАНАЛ 01' },
+        { at: [.65, .724, .01], s: .98, mat: blue, title: 'ПРЕВЕД', line: 'КАНАЛ 02' },
+        { at: [.12, 1.588, -.14], s: .97, mat: olive, title: 'МЫ В ЭФИРЕ?', line: 'КАНАЛ 03' },
       ]
       for (const { at: [x,y,z], s, mat, title, line } of models)
         monitor(group, { casing: mat, title, line, color: '#d3ec9f' }, x, y, z, s, true)
       for (const side of [-1, 1]) {
-        piece(group, silver, .12 + side * .17, 2.33, -.12, .024, .67, .024).rotation.z = -side * .46
+        piece(group, silver, .12 + side * .17, 2.27, -.12, .024, .67, .024).rotation.z = -side * .46
       }
     },
     noodles(group) {
