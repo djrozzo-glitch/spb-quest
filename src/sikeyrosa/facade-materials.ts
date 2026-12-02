@@ -20,6 +20,16 @@ const finishes: Record<Layout, Finish> = {
   service: { surface: 'silicate', color: '#a99e8b', trim: '#8c8478', bay: 3.0 },
   plain: { surface: 'concrete', color: '#b3aca0', trim: '#9d9488', bay: 3.0 },
 }
+const palettes = [
+  ['#fff0d6', '#d2a391', '#8e6556', '#f4d0a6'],
+  ['#dfebdf', '#8eb8ad', '#6c8c7d', '#bdd4b6'],
+  ['#e7e4ea', '#a8b8ce', '#748ba1', '#c4cbd7'],
+  ['#f5dcca', '#c49383', '#916960', '#e7ada7'],
+  ['#e9ecdb', '#c0bd8e', '#807d58', '#d4c985'],
+  ['#ffe7c2', '#d9ac68', '#aa784f', '#ecd49c'],
+  ['#ddd9d2', '#b6a48c', '#777176', '#d5baad'],
+  ['#efeded', '#c3ada0', '#7b8f91', '#abc6bf'],
+] as const
 const quadrant: Record<Surface, readonly [number, number]> = {
   concrete: [0, 0], aggregate: [1, 0], silicate: [0, 1], brick: [1, 1],
 }
@@ -180,7 +190,7 @@ export function upperWindow(layout: Layout) {
 }
 
 function paintBay(ctx: CanvasRenderingContext2D, layout: Layout, finish: Finish, row: number, column: number,
-  colorVariant: number, masonry?: HTMLImageElement, fittings?: HTMLImageElement) {
+  colorVariant: number, masonry?: HTMLImageElement, fittings?: HTMLImageElement, blank = false) {
   const seed = 702 + column * 291 + row * 419 + colorVariant * 319
   const rng = randomSeed(seed)
   wall(ctx, finish, randomSeed(seed + 807), masonry)
@@ -191,6 +201,12 @@ function paintBay(ctx: CanvasRenderingContext2D, layout: Layout, finish: Finish,
   if (colorVariant) {
     ctx.fillStyle = colorVariant === 1 ? '#ad886b38' : '#6b819435'
     ctx.fillRect(0, 0, 256, 256)
+  }
+  if (row === 3 && !commercial && rng() > .52) {
+    ctx.fillStyle = '#ece3d05a'
+    ctx.fillRect(0, 8, 256, 5)
+    ctx.fillStyle = '#3e4c4a48'
+    ctx.fillRect(0, 13, 256, 15)
   }
   if (!brick) {
     ctx.fillStyle = '#534f5065'
@@ -219,6 +235,7 @@ function paintBay(ctx: CanvasRenderingContext2D, layout: Layout, finish: Finish,
       ctx.fillRect(0, 143, 256, 113)
     }
   }
+  if (blank) return
   if (layout === 'service') {
     if (column !== 0 && column !== 2) return
     ctx.fillStyle = '#383535'
@@ -279,8 +296,11 @@ export function facadeMaterials() {
     sample(ctx, fittings, 1, 1, 0, 0, 256, 256)
     balconyMap.needsUpdate = true
   })
-  const balconySurface = new T.MeshStandardMaterial({ map: balconyMap, roughness: .94 })
+  const balconySurfaces = palettes.map(([, accent]) => new T.MeshStandardMaterial({
+    color: new T.Color(accent).lerp(new T.Color('#ffffff'), .35), map: balconyMap, roughness: .88,
+  }))
   const cache = new Map<string, T.MeshStandardMaterial>()
+  const groundCache = new Map<string, T.MeshStandardMaterial>()
 
   function finishFacade(building: Building, layout: Layout, seed: number) {
     const finish = finishes[layout]
@@ -307,13 +327,48 @@ export function facadeMaterials() {
         map.needsUpdate = true
       })
       material = new T.MeshStandardMaterial({ map, roughness: .91, side: T.DoubleSide, vertexColors: true })
-      material.name = 'Sikeyrosa facade ' + key
+      material.name = 'Residential facade atlas ' + key
       cache.set(key, material)
     }
-    const tint = building.colour && /^#[0-9a-f]{6}$/i.test(building.colour)
-      ? new T.Color(building.colour).lerp(new T.Color('#ffffff'), .76) : new T.Color('#ffffff')
-    tint.multiplyScalar(.85 + ((seed >>> 13) % 19) / 100)
-    return { material, tint, bay: finish.bay }
+    const palette = ((seed >>> 19) + (seed >>> 9)) % palettes.length
+    const [field, ink, base, inset] = palettes[palette].map(color => new T.Color(color))
+    field.multiplyScalar(.86 + ((seed >>> 13) % 23) / 100)
+    if (building.colour && /^#[0-9a-f]{6}$/i.test(building.colour)) field.lerp(new T.Color(building.colour), .19)
+    const pattern = (seed >>> 6) % 6
+    const rhythm = 2 + ((seed >>> 23) % 4)
+    const offset = (seed >>> 10) % 7
+    function tint(level: number, levels: number, unit: number, side: number) {
+      if (level === 0) return base
+      const panel = Math.floor(unit / rhythm)
+      const band = (level + offset) % rhythm
+      if (level === levels - 1 && pattern < 3) return inset
+      if (pattern === 0 && (panel + side + offset) % 4 === 1) return ink
+      if (pattern === 1 && band === 0) return ink
+      if (pattern === 2 && level < 3) return ink
+      if (pattern === 3 && (panel + level + offset) % 5 <= 1) return inset
+      if (pattern === 4 && (panel + side + offset) % 3 === 0) return inset
+      if (pattern === 5 && band === 1 && (panel + offset) % 3 !== 2) return ink
+      return field
+    }
+    return { material, tint, bay: finish.bay * (.92 + ((seed >>> 15) % 16) / 100), pattern,
+      balcony: balconySurfaces[palette],
+      paintedBay() {
+        let panel = groundCache.get(key)
+        if (panel) return panel
+        const draw = (ctx: CanvasRenderingContext2D, masonry?: HTMLImageElement) =>
+          paintBay(ctx, layout, finish, 0, 3, colorVariant, masonry, undefined, true)
+        const map = canvasTexture(tileSize, tileSize, draw)
+        map.wrapS = T.RepeatWrapping
+        source.then(([masonry]) => {
+          if (!masonry) return
+          draw((map.image as HTMLCanvasElement).getContext('2d')!, masonry)
+          map.needsUpdate = true
+        })
+        panel = new T.MeshStandardMaterial({ map, roughness: .93, side: T.DoubleSide, vertexColors: true })
+        groundCache.set(key, panel)
+        return panel
+      },
+    }
   }
-  return { finishFacade, balconySurface }
+  return { finishFacade }
 }

@@ -4,6 +4,8 @@ import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
 import { barriers, createStreetCollision } from './street-collision'
 import { districtSky, type SkateSky } from './sky'
+import { addPassages } from './passages'
+import { wallArt } from './wall-art'
 import { addVehicles } from './vehicles-view'
 import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
@@ -318,7 +320,19 @@ export function buildWorld() {
     instance(canopyMetal, awning, x, 3.73, z, long, 1.11, 1.60, yaw)
   }
 
-  const { finishFacade, balconySurface } = facadeMaterials()
+  const { finishFacade } = facadeMaterials()
+  const art = wallArt()
+  const highlightedWalls: Record<string, readonly [face: number, along: number, design: number][]> = {
+    'relation/5464969': [[4, .77, 0], [5, .32, 1]],
+    'way/23375681': [[17, .50, 2], [15, .55, 3]],
+    'way/23156969': [[6, .39, 5], [5, .61, 1]],
+    'way/23156966': [[8, .50, 4]],
+    'way/23268767': [[8, .49, 2], [13, .11, 3], [19, .37, 5]],
+    'way/229619850': [[4, .62, 1]],
+    'way/23375369': [[15, .17, 0]],
+    'way/23376163': [[15, .71, 4]],
+    'way/23156898': [[13, .35, 3]],
+  }
   for (const building of district.buildings) {
     const seed = buildingSeed(building.id)
     const layout = facadeLayout(building)
@@ -330,7 +344,7 @@ export function buildWorld() {
     const height = Math.min(95, building.height ?? (levels * 2.98 + .72))
     const support = building.kind === 'roof' || building.kind === 'canopy'
     const floor = support ? height - .32 : .04
-    const { material, tint, bay } = finishFacade(building, layout, seed)
+    const { material, tint, bay, balcony, pattern, paintedBay } = finishFacade(building, layout, seed)
     const frontage = building.street === 'улица Сикейроса'
     const hasBalconies = levels >= 7 && frontage
     const window = upperWindow(layout)
@@ -348,6 +362,45 @@ export function buildWorld() {
         const mx = (x + tx) / 2, mz = (z + tz) / 2
         const outward = inArea([mx + nx * .4, mz + nz * .4], building.rings) ? -1 : 1
         const phase = (seed + i * 17) % 4
+        const ink = (seed ^ Math.imul(i, 13477)) >>> 0
+        const curated = highlightedWalls[building.id]?.find(([face]) => face === i)
+        let painted: { first: number; last: number } | undefined
+        if (!support && ring === building.rings[0] && length > 4.7) {
+          const apt = layout !== 'metro' && layout !== 'shop'
+          const normalX = nx * outward, normalZ = nz * outward
+          const point = (u: number, y: number, depth: number): Vertex => [
+            T.MathUtils.lerp(x, tx, u / length) + normalX * depth,
+            y,
+            T.MathUtils.lerp(z, tz, u / length) + normalZ * depth,
+          ]
+          function decal(mat: T.Material, a: number, b: number, bottom: number, top: number, depth: number,
+            u = 0, v = 0, w = 1, h = 1) {
+            const left = point(outward === 1 ? a : b, bottom, depth)
+            const right = point(outward === 1 ? b : a, bottom, depth)
+            const upperRight: Vertex = [right[0], top, right[2]]
+            const upperLeft: Vertex = [left[0], top, left[2]]
+            quad(mat, [left, right, upperRight, upperLeft], w, h, u, v)
+          }
+          if (curated || apt && ink % (frontage ? 13 : 33) === 0) {
+            const design = curated?.[2] ?? (ink >>> 6) % 6
+            const cells = design === 5 || length / units > 3.75 ? 1 : Math.min(units, 2)
+            const aim = curated?.[1] ?? (.18 + ((ink >>> 11) % 60) / 100)
+            const first = T.MathUtils.clamp(Math.round(aim * units - cells / 2), 0, units - cells)
+            const center = (first + cells / 2) * length / units
+            const width = Math.min(length * cells / units - .32, design === 5 ? 2.18 : (curated ? 4.42 : 3.64))
+            const low = floor + .04, high = Math.min(floor + storyHeight * .88, 2.65)
+            if (high - low > 1) {
+              painted = { first, last: first + cells }
+              const { material: mural, u, v, w, h } = art.mural(design)
+              decal(mural, center - width / 2, center + width / 2, low, high, .013, u, v, w, h)
+            }
+          }
+          if (apt && (curated || ink % 11 < 2)) {
+            const tag = art.tag((ink >>> 12) % 6)
+            const a = length * (curated && curated[1] > .40 ? .12 : .66)
+            decal(tag.material, a, Math.min(length - .15, a + 1.33), floor + .12, floor + .78, .019, tag.u, tag.v, tag.w, tag.h)
+          }
+        }
         for (let level = 0; level < stories; level++) {
           const bottom = floor + level * storyHeight
           const top = bottom + storyHeight
@@ -360,20 +413,21 @@ export function buildWorld() {
               bottom + v * storyHeight,
               T.MathUtils.lerp(z, tz, u / units) - nz * depth * outward,
             ]
-            const face = (u: number, v: number, right: number, top: number, depth = 0) =>
+            const face = (u: number, v: number, right: number, top: number, color: T.Color, depth = 0) =>
               quad(material, [pos(u, v, depth), pos(right, v, depth), pos(right, top, depth), pos(u, top, depth)],
-                right - u, top - v, phase + u, row + v, tint)
+                right - u, top - v, phase + u, row + v, color)
             const opening = (window.width + 12) / 512
             const low = 1 - (window.y + window.height + 7) / 256
             const high = 1 - (window.y - 7) / 256
-            face(0, 0, units, low)
-            face(0, high, units, 1)
-            let previous = 0
             for (let k = 0; k < units; k++) {
               const center = k + .5
               const left = center - opening, right = center + opening
-              face(previous, low, left, high)
-              face(left, low, right, high, jambDepth)
+              const color = tint(level, stories, k, i)
+              face(k, 0, k + 1, low, color)
+              face(k, high, k + 1, 1, color)
+              face(k, low, left, high, color)
+              face(left, low, right, high, color, jambDepth)
+              face(right, low, k + 1, high, color)
               quad(reveal, [pos(left, low), pos(left, low, jambDepth), pos(left, high, jambDepth), pos(left, high)])
               quad(reveal, [pos(right, low, jambDepth), pos(right, low), pos(right, high), pos(right, high, jambDepth)])
               quad(reveal, [pos(left, high), pos(left, high, jambDepth), pos(right, high, jambDepth), pos(right, high)])
@@ -382,11 +436,23 @@ export function buildWorld() {
                 const p = pos(center, low, -.041)
                 box(sill, p[0], p[1], p[2], (right - left) * length / units + .065, .055, .14, angle)
               }
-              previous = right
             }
-            face(previous, low, units, high)
           } else {
-            quad(material, [[x, bottom, z], [tx, bottom, tz], [tx, top, tz], [x, top, z]], units, 1, phase, row, tint)
+            const panel = (first: number, right: number, surface = material, u = phase + first, v = row) => {
+              if (first === right) return
+              const ax = T.MathUtils.lerp(x, tx, first / units), az = T.MathUtils.lerp(z, tz, first / units)
+              const bx = T.MathUtils.lerp(x, tx, right / units), bz = T.MathUtils.lerp(z, tz, right / units)
+              quad(surface, [[ax, bottom, az], [bx, bottom, bz], [bx, top, bz], [ax, top, az]],
+                right - first, 1, u, v, tint(level, stories, first, i))
+            }
+            if (level === 0 && painted) {
+              panel(0, painted.first)
+              panel(painted.first, painted.last, paintedBay(), 0, 0)
+              panel(painted.last, units)
+            } else {
+              const band = level === 0 || stories === 1 ? units : Math.max(2, Math.ceil(units / 6))
+              for (let first = 0; first < units; first += band) panel(first, Math.min(first + band, units))
+            }
           }
 
           if (layout === 'ship' && level > 0 && length > 1.4) {
@@ -401,14 +467,18 @@ export function buildWorld() {
         if (height > 10 && length > 6) {
           box(roof, (x + tx) / 2, height - .12, (z + tz) / 2, length + .04, .30, .29, angle)
         }
-        if (hasBalconies && ring === building.rings[0] && length >= 11 && Math.abs(tx - x) > length * .53) {
+        if (hasBalconies && ring === building.rings[0] && length >= 11 && (pattern > 2 || Math.abs(tx - x) > length * .53)) {
           for (let k = 1 + seed % 2; k < units - 1; k += seed % 3 + 2) {
             const f = (k + .5) / units
             const bx = T.MathUtils.lerp(x, tx, f), bz = T.MathUtils.lerp(z, tz, f)
             for (let level = 1; level < levels; level++) {
               const y = height * level / levels + .42
               box(concrete, bx + nx * .42 * outward, y, bz + nz * .42 * outward, 1.72, .13, .9, angle)
-              box(balconySurface, bx + nx * .81 * outward, y + .37, bz + nz * .81 * outward, 1.72, .64, .11, angle)
+              if (pattern === 3 && level % 4 === 2) {
+                box(shelterGlass, bx + nx * .77 * outward, y + 1.08, bz + nz * .77 * outward, 1.71, 1.31, .092, angle)
+                box(iron, bx + nx * .84 * outward, y + 1.06, bz + nz * .84 * outward, .051, 1.34, .082, angle)
+              }
+              box(balcony, bx + nx * .81 * outward, y + .37, bz + nz * .81 * outward, 1.72, .64, .11, angle)
             }
           }
         }
@@ -550,6 +620,7 @@ export function buildWorld() {
   kiosk(1.9, -316.1, 'CD · MP3 · КАССЕТЫ', '#344e62')
 
   addVehicles(scene)
+  addPassages(scene, collision.blocked)
 
   for (const [index, stage] of stages.entries()) {
     const [x, z] = stage.at
