@@ -74,18 +74,19 @@ export type RideTrick = { label: Trick; points: number; id: number; distance: nu
 export type Skate = {
   x: number; z: number; yaw: number; y: number; speed: number; vertical: number
   air: boolean; airTime: number; flightTime: number; slope: number; steer: number; push: number
-  clearX: number; clearZ: number; wallIntent: number; wallFacing: number
+  clearX: number; clearZ: number; wallCooldown: number; wallFacing: number
+  spinStart: number; spinDuration: number
   trick: Trick | null; rail: Rail | null; grindDistance: number
   score: number; last: RideTrick | null; events: RideTrick[]
   manual: boolean; manualDistance: number; balance: number
   fall: number; collision: number; landed: number
 }
-export type SkateInput = { push: boolean; brake: boolean; steer: number; manual?: boolean
-  action?: 'jump' | 'flip' | 'heel' | 'grab' | 'backflip' | 'spin' | 'wall' }
+export type SkateInput = { push: boolean; reverse: boolean; steer: number; manual?: boolean
+  action?: 'jump' | 'flip' | 'heel' | 'grab' | 'backflip' | 'spin' }
 
 export function startSkate(spot = 0): Skate {
   const [x, z] = skateSpots[spot].at
-  return { x, z, yaw: -Math.PI / 2, y: 0, speed: 0, vertical: 0, air: false, airTime: 0, flightTime: 1, slope: 0, steer: 0, clearX: x, clearZ: z, wallIntent: 0, wallFacing: 0,
+  return { x, z, yaw: -Math.PI / 2, y: 0, speed: 0, vertical: 0, air: false, airTime: 0, flightTime: 1, slope: 0, steer: 0, clearX: x, clearZ: z, wallCooldown: 0, wallFacing: 0, spinStart: 0, spinDuration: 1,
     push: 0, trick: null, rail: null, grindDistance: 0, score: 0, last: null, events: [],
     manual: false, manualDistance: 0, balance: 0, fall: 0, collision: 0, landed: 0 }
 }
@@ -119,9 +120,31 @@ function leaveRail(board: Skate, up: number) {
 }
 
 function beginJump(board: Skate, trick: Trick) {
-  const lift = trick === 'Сальто' ? 5.15 : trick === 'Кикфлип' || trick === 'Хилфлип' ? 4.55 : 5.85 + board.speed * .082
+  const lift = trick === 'Сальто' ? 5.15 : trick === 'Кикфлип' || trick === 'Хилфлип' ? 4.55 : 5.85 + Math.abs(board.speed) * .082
   launch(board, Math.max(lift - .12, lift + board.slope))
   board.trick = trick
+}
+
+function startSpin(board: Skate) {
+  const vx = -Math.sin(board.yaw) * board.speed
+  const vz = -Math.cos(board.yaw) * board.speed
+  const air = (board.vertical + Math.sqrt(board.vertical ** 2 + 2 * gravity * Math.max(0, board.y))) / gravity
+  let remaining = air
+  for (let t = .04; t < air; t += .04) {
+    const height = board.y + board.vertical * t - .5 * gravity * t * t
+    if (height <= rideHeight(board.x + vx * t, board.z + vz * t)) {
+      remaining = t - .02
+      break
+    }
+  }
+  if (remaining < .25) return
+  board.trick = 'Спин 360°'
+  board.spinStart = board.airTime
+  board.spinDuration = Math.min(.83, remaining - .025)
+}
+
+export function spinProgress(board: Skate) {
+  return Math.max(0, Math.min(1, (board.airTime - board.spinStart) / board.spinDuration))
 }
 
 function land(board: Skate, ground: number) {
@@ -137,19 +160,37 @@ function obstructed(x: number, z: number, board: Skate, blocked: Blocked) {
     x > rail.x - .15 && x < rail.x + rail.length + .15 && Math.abs(z - rail.z) < .23)
 }
 
+function wallBounce(board: Skate, forwardX: number, forwardZ: number, reach: number) {
+  const normal = wallContact(board.x, board.z, board.y, forwardX, forwardZ, reach)
+  if (!normal) return false
+  const [nx, nz] = normal
+  board.wallFacing = Math.atan2(-forwardX, -forwardZ)
+  const approach = forwardX * nx + forwardZ * nz
+  board.yaw = Math.atan2(-(forwardX - 2 * approach * nx), -(forwardZ - 2 * approach * nz))
+  board.speed = Math.max(4.2, Math.min(8.2, Math.abs(board.speed) * .72))
+  board.wallCooldown = 1.35
+  board.trick = 'Сальто от стены'
+  launch(board, 5.45)
+  return true
+}
+
 export function updateSkate(board: Skate, input: SkateInput, delta: number, collision = mappedCollision) {
   board.events.length = 0
+  board.wallCooldown = Math.max(0, board.wallCooldown - delta)
   board.fall = Math.max(0, board.fall - delta)
   if (board.fall) {
     board.push *= Math.exp(-delta * 10)
     board.speed *= Math.exp(-delta * 7)
     return
   }
-  if (input.action === 'wall') board.wallIntent = .88
-  else if (input.action) {
+  if (input.action) {
     const trick = input.action === 'backflip' ? 'Сальто' : input.action === 'spin' ? 'Спин 360°'
       : input.action === 'flip' ? 'Кикфлип' : input.action === 'heel' ? 'Хилфлип' : input.action === 'grab' ? 'Грэб' : 'Олли'
-    if (board.rail) {
+    if (trick === 'Спин 360°') {
+      if (board.rail) leaveRail(board, 5.35)
+      else if (!board.air) beginJump(board, 'Олли')
+      if (!board.trick || board.trick === 'Олли') startSpin(board)
+    } else if (board.rail) {
       leaveRail(board, trick === 'Кикфлип' ? 4.55 : 5.35)
       board.trick = trick
     } else if (!board.air) beginJump(board, trick)
@@ -160,7 +201,8 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
   const dt = delta / steps
   for (let step = 0; step < steps; step++) {
     const rolling = !board.air && !board.rail
-    if (input.manual && rolling && !input.push && !input.brake && board.speed > 1.55 && Math.abs(board.slope) < 1.5) {
+    const drive = input.reverse ? -1 : input.push ? 1 : 0
+    if (input.manual && rolling && !drive && board.speed > 1.55 && Math.abs(board.slope) < 1.5) {
       board.manual = true
       board.balance += (board.balance * .62 + input.steer * .88 + Math.sin(board.manualDistance * .59 + .42) * .38) * dt
       if (Math.abs(board.balance) > 1) {
@@ -172,32 +214,26 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
         break
       }
     } else if (board.manual) endManual(board)
-    const accel = input.brake ? -7.2 : input.push && rolling ? 4.7 - board.speed * .235 : board.manual ? -.26 : -.31 - board.speed * .068
-    board.speed = Math.max(0, Math.min(11.8, board.speed + accel * dt))
+    const pace = Math.abs(board.speed)
+    const moving = Math.sign(board.speed)
+    const braking = drive !== 0 && moving !== 0 && drive !== moving
+    const pushing = rolling && drive !== 0 && !braking
+    if (pushing) {
+      const acceleration = drive > 0 ? 4.7 - pace * .235 : 3.85 - pace * .51
+      board.speed = drive * Math.min(drive > 0 ? 11.8 : 3.7, pace + acceleration * dt)
+    } else {
+      const drag = braking ? 7.2 : board.manual ? .26 : .31 + pace * .068
+      board.speed = moving * Math.max(0, pace - drag * dt)
+    }
     board.steer += (input.steer - board.steer) * Math.min(1, dt * 12)
-    board.push += ((input.push && rolling ? 1 : 0) - board.push) * Math.min(1, dt * 10)
+    board.push += ((pushing ? 1 : 0) - board.push) * Math.min(1, dt * 10)
     if (!board.rail) {
-      board.yaw -= board.steer * (board.manual ? .25 : board.air ? .52 : .73 + 1.25 * Math.min(1, board.speed / 5)) * dt
+      board.yaw -= board.steer * (board.manual ? .25 : board.air ? .52 : .73 + 1.25 * Math.min(1, pace / 5)) * dt
     }
-    const forwardX = -Math.sin(board.yaw), forwardZ = -Math.cos(board.yaw)
-    if (board.wallIntent > 0) {
-      board.wallIntent = Math.max(0, board.wallIntent - dt)
-      const normal = board.speed > 1.6 && (!board.air || board.airTime < .63) && !board.rail && board.trick !== 'Сальто от стены'
-        ? wallContact(board.x, board.z, board.y, forwardX, forwardZ, .46 + board.speed * dt) : undefined
-      if (normal) {
-        const [nx, nz] = normal
-        board.wallFacing = board.yaw
-        const approach = forwardX * nx + forwardZ * nz
-        board.yaw = Math.atan2(-(forwardX - 2 * approach * nx), -(forwardZ - 2 * approach * nz))
-        board.speed = Math.max(4.2, Math.min(8.2, board.speed * .72))
-        board.wallIntent = 0
-        board.trick = 'Сальто от стены'
-        launch(board, 5.45)
-        continue
-      }
-    }
-    const dx = forwardX * board.speed * dt
-    const dz = forwardZ * board.speed * dt
+    const direction = board.speed < 0 ? -1 : 1
+    const forwardX = -Math.sin(board.yaw) * direction, forwardZ = -Math.cos(board.yaw) * direction
+    const stepLength = Math.abs(board.speed) * dt
+    const dx = forwardX * stepLength, dz = forwardZ * stepLength
     const previousX = board.x
     const previousZ = board.z
     const blocked = obstructed(board.x + dx, board.z + dz, board, collision)
@@ -205,15 +241,17 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
       board.x += dx
       board.z += dz
     } else {
+      if (!board.rail && !board.wallCooldown && board.trick !== 'Сальто от стены'
+        && (pace > .5 || pushing) && collision(board.x + dx, board.z + dz, board.y, .33)
+        && wallBounce(board, forwardX, forwardZ, .35 + stepLength)) continue
       if (!obstructed(board.x + dx, board.z, board, collision)) board.x += dx
       if (!obstructed(board.x, board.z + dz, board, collision)) board.z += dz
       const moved = Math.hypot(board.x - previousX, board.z - previousZ)
-      if (board.speed > 5.1 && !board.rail && moved < Math.hypot(dx, dz) * .42 && Math.abs(board.slope) < 1.5) {
+      if (Math.abs(board.speed) > 5.1 && !board.rail && moved < stepLength * .42 && Math.abs(board.slope) < 1.5) {
         board.x = board.clearX
         board.z = board.clearZ
         board.manual = false
         board.manualDistance = 0
-        board.wallIntent = 0
         board.collision++
         board.fall = .82
         board.speed *= .24
@@ -248,13 +286,14 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
         land(board, rideHeight(board.x, board.z))
         break
       }
-      const rail = (board.trick === null || board.trick === 'Олли' || board.trick === 'Кикфлип') && board.speed >= 2.4 && board.vertical < .65 && Math.abs(Math.sin(board.yaw)) > .76
+      const rail = (board.trick === null || board.trick === 'Олли' || board.trick === 'Кикфлип') && Math.abs(board.speed) >= 2.4 && board.vertical < .65 && Math.abs(forwardX) > .76
         ? rails.find(item => board.x >= item.x && board.x <= item.x + item.length &&
           Math.abs(board.z - item.z) < .22 && Math.abs(board.y - item.height) < .13) : undefined
       if (rail) {
         board.rail = rail
         board.y = rail.height
-        board.yaw = Math.sin(board.yaw) < 0 ? -Math.PI / 2 : Math.PI / 2
+        board.yaw = forwardX > 0 ? -Math.PI / 2 : Math.PI / 2
+        board.speed = Math.abs(board.speed)
         board.z = rail.z
         board.air = false
         board.trick = null
@@ -263,8 +302,10 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
         board.landed++
         if (board.trick === 'Сальто') {
           if (board.airTime >= board.flightTime * .87) award(board, 'Сальто', 250)
-        } else if (board.trick === 'Спин 360°' || board.trick === 'Сальто от стены') {
-          if (board.airTime >= board.flightTime * .72) award(board, board.trick, board.trick === 'Спин 360°' ? 320 : 420)
+        } else if (board.trick === 'Спин 360°') {
+          if (spinProgress(board) >= .98) award(board, board.trick, 320)
+        } else if (board.trick === 'Сальто от стены') {
+          if (board.airTime >= board.flightTime * .72) award(board, board.trick, 420)
         } else if (board.trick && board.airTime > .36) {
           const flip = board.trick === 'Кикфлип' || board.trick === 'Хилфлип'
           const completed = flip && board.airTime < .49 ? 'Олли' : board.trick

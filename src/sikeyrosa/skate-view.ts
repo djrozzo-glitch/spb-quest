@@ -3,7 +3,7 @@ import { canvasTexture } from '../facade'
 import type { Blocked } from './street-collision'
 import { makeAvatar } from './skate-avatar'
 import { fitMeshyDeck, loadMeshyDeck } from './skate-meshy'
-import { rideHeight, skateSpots, streetBanks, type Bank, type Skate } from './skate'
+import { rideHeight, skateSpots, spinProgress, streetBanks, type Bank, type Skate } from './skate'
 
 export type SkateCamera = 'follow' | 'low' | 'pov'
 
@@ -160,7 +160,8 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
     const target = board.yaw + orbit
     const turn = Math.atan2(Math.sin(target - direction), Math.cos(target - direction))
     direction += immediate ? turn : turn * (1 - Math.exp(-dt * 6))
-    const fov = (view === 'low' ? 78 : view === 'pov' ? 76 : 64) + board.speed * .32
+    const speed = Math.abs(board.speed)
+    const fov = (view === 'low' ? 78 : view === 'pov' ? 76 : 64) + speed * .32
     if (Math.abs(camera.fov - fov) > .12) {
       camera.fov = T.MathUtils.lerp(camera.fov, fov, immediate ? 1 : 1 - Math.exp(-dt * 6))
       camera.updateProjectionMatrix()
@@ -170,10 +171,10 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
       camera.rotation.set(-.11 - Math.min(.2, board.slope * .04), direction, -board.steer * .058, 'YXZ')
       return
     }
-    const distance = (view === 'low' ? 3.18 : 4.1) + board.speed * .115
+    const distance = (view === 'low' ? 3.18 : 4.1) + speed * .115
     const mx = Math.sin(direction), mz = Math.cos(direction)
     let reach = 1
-    const rise = (view === 'low' ? .94 : 2.36) + board.speed * .055
+    const rise = (view === 'low' ? .94 : 2.36) + speed * .055
     for (let sample = 1; sample <= 15; sample++) {
       const t = sample / 15
       if (blocked(board.x + mx * distance * t, board.z + mz * distance * t, board.y + 1.12 + (rise - 1.12) * t, .19)) {
@@ -206,12 +207,12 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
       figure.visible = view !== 'pov'
       frame.rotation.z = -board.steer * .14 - (board.manual ? board.balance * .15 : 0)
       frame.rotation.x = board.manual ? .17 + board.balance * .075
-        : board.air ? Math.max(-.31, Math.min(.30, board.vertical * .075)) : -Math.atan2(board.slope, 1 + board.speed) * .86
+        : board.air ? Math.max(-.31, Math.min(.30, board.vertical * .075)) : -Math.atan2(board.slope, 1 + Math.abs(board.speed)) * .86 * (board.speed < 0 ? -1 : 1)
       const flip = (board.trick === 'Кикфлип' || board.trick === 'Хилфлип') && board.air ? Math.min(1, board.airTime / .50) : 0
       const grab = board.trick === 'Грэб' && board.air ? Math.sin(Math.PI * Math.min(1, board.airTime / board.flightTime)) : 0
       const fall = board.fall ? Math.sin(Math.PI * Math.min(1, board.fall / .86)) : 0
       deck.rotation.y = board.trick === 'Спин 360°' && board.air
-        ? T.MathUtils.smoothstep(board.airTime / board.flightTime, .08, .91) * Math.PI * 2 : 0
+        ? T.MathUtils.smoothstep(spinProgress(board), .04, .94) * Math.PI * 2 : 0
       deck.rotation.z = flip * Math.PI * (board.trick === 'Хилфлип' ? -2 : 2) - grab * .27
       figure.rotation.x = grab * .20
       figure.rotation.z = -fall * 1.18

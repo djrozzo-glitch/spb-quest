@@ -573,7 +573,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
 }
 
 const rideTricks = new Map<string, NonNullable<SkateInput['action']>>([
-  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'], ['KeyX', 'spin'], ['KeyE', 'wall'], ['KeyG', 'heel'], ['KeyC', 'grab'],
+  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'], ['KeyX', 'spin'], ['KeyG', 'heel'], ['KeyC', 'grab'],
 ])
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-ride]')) {
   const key = button.dataset.ride!
@@ -648,10 +648,11 @@ window.addEventListener('blur', () => held.clear())
 
 function rideFrame(delta: number) {
   const wasAirborne = board.air
+  const wasWallFlip = board.trick === 'Сальто от стены'
   const previousLanding = board.landed, previousCrash = board.collision
   updateSkate(board, {
     push: held.has('KeyW') || held.has('ArrowUp'),
-    brake: held.has('KeyS') || held.has('ArrowDown'),
+    reverse: held.has('KeyS') || held.has('ArrowDown'),
     manual: held.has('ShiftLeft') || held.has('ShiftRight'),
     steer: Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft')),
     action: pendingTrick,
@@ -660,7 +661,7 @@ function rideFrame(delta: number) {
   const crashed = board.collision !== previousCrash
   if (crashed) rideAudio.strike('crash')
   else if (board.landed !== previousLanding) rideAudio.strike('land')
-  else if (board.air && !wasAirborne) rideAudio.strike('pop')
+  else if (board.air && (!wasAirborne || !wasWallFlip && board.trick === 'Сальто от стены')) rideAudio.strike('pop')
   rideAudio.update(board)
   replay.capture(board, delta)
   const result = session.update(board, delta, crashed)

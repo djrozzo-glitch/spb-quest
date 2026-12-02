@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import type { Skate } from './skate'
+import { spinProgress, type Skate } from './skate'
 import { loadMeshyRider, makeMeshyRider } from './skate-meshy'
 
 const material = (color: string) => new T.MeshStandardMaterial({ color, roughness: .86 })
@@ -103,6 +103,7 @@ export function makeAvatar(parent: T.Group) {
       } else {
         stock.pose(board, time)
         stock.body.rotation.x = board.air && board.trick === 'Сальто' ? Math.min(1, board.airTime / board.flightTime) * Math.PI * 2 : 0
+        stock.body.rotation.y = board.air && board.trick === 'Спин 360°' ? T.MathUtils.smoothstep(spinProgress(board), .04, .94) * Math.PI * 2 : 0
       }
     },
   }

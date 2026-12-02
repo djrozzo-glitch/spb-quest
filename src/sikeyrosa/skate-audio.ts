@@ -75,8 +75,9 @@ export function skateAudio() {
     update(board: Skate) {
       if (!sound || sound.context.state !== 'running') return
       const { roll, filter, context } = sound
-      roll.gain.setTargetAtTime(board.air || board.fall ? 0 : Math.min(.19, board.speed * .016), context.currentTime, .065)
-      filter.frequency.setTargetAtTime(board.rail ? 1850 : 240 + board.speed * 104, context.currentTime, .11)
+      const speed = Math.abs(board.speed)
+      roll.gain.setTargetAtTime(board.air || board.fall ? 0 : Math.min(.19, speed * .016), context.currentTime, .065)
+      filter.frequency.setTargetAtTime(board.rail ? 1850 : 240 + speed * 104, context.currentTime, .11)
       filter.Q.setTargetAtTime(board.rail ? 2.3 : .55, context.currentTime, .11)
     },
   }

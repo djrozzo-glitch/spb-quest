@@ -3,7 +3,7 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import riderUrl from './assets/meshy-skater.glb.gz?url&inline'
 import deckUrl from './assets/meshy-skateboard.glb.gz?url&inline'
-import type { Skate } from './skate'
+import { spinProgress, type Skate } from './skate'
 
 const yAxis = new T.Vector3(0, 1, 0)
 const steady = T.MathUtils.smoothstep
@@ -152,11 +152,15 @@ export function makeMeshyRider(gltf: GLTF) {
       const special = somersault || spinning || wallFlip
       const targetPush = board.air || board.rail ? 0 : board.push
       pushWeight = T.MathUtils.lerp(pushWeight, targetPush, Math.min(1, delta * 10))
-      if (board.speed > 5.2) fastPush = true
-      if (board.speed < 4.7) fastPush = false
+      const speed = Math.abs(board.speed)
+      const direction = board.speed < 0 ? -1 : 1
+      if (speed > 5.2) fastPush = true
+      if (speed < 4.7) fastPush = false
       runWeight = T.MathUtils.lerp(runWeight, Number(fastPush), Math.min(1, delta * 8))
       const airtime = Math.min(1, board.airTime / board.flightTime)
-      const dock = special ? steady(airtime, .84, 1) : 1
+      const spinTime = spinning ? spinProgress(board) : 0
+      const spinEntry = steady(spinTime, 0, .13)
+      const dock = spinning ? 1 - spinEntry * (1 - steady(spinTime, .83, 1)) : special ? steady(airtime, .84, 1) : 1
       balance.setEffectiveWeight(special ? dock : 1 - pushWeight)
       walk.setEffectiveWeight(special ? 0 : pushWeight * (1 - runWeight))
       run.setEffectiveWeight(special ? 0 : pushWeight * runWeight)
@@ -166,15 +170,15 @@ export function makeMeshyRider(gltf: GLTF) {
       const turnForFlip = somersault ? steady(airtime, 0, .21) * (1 - steady(airtime, .73, 1)) : 0
       const wallTurn = Math.atan2(Math.sin(board.wallFacing - board.yaw), Math.cos(board.wallFacing - board.yaw))
       const heading = wallFlip ? (Math.PI / 2 + wallTurn) * (1 - steady(airtime, .19, .95))
-        : spinning ? Math.PI / 2 * (1 - steady(airtime, .72, 1))
-        : somersault ? Math.PI * .34 * turnForFlip : Math.PI / 2 * pushWeight
+        : spinning ? Math.PI / 2 * spinEntry * (1 - steady(spinTime, .72, 1))
+        : somersault ? Math.PI * .34 * turnForFlip : Math.PI / 2 * pushWeight * direction
       pivot.rotation.y = heading
       const phase = clock * (.81 + runWeight * .51) % 1
       walk.time = phase * walk.getClip().duration
       run.time = phase * run.getClip().duration
       balance.time = clock % balance.getClip().duration
       backflip.time = T.MathUtils.lerp(takeoff, touchdown, airtime)
-      spin.time = T.MathUtils.lerp(.79, 2.46, airtime)
+      spin.time = T.MathUtils.lerp(.79, 2.46, spinTime)
       wall.time = T.MathUtils.lerp(.48, 1.86, airtime)
       mixer.update(0)
       if (special) {
@@ -197,7 +201,7 @@ export function makeMeshyRider(gltf: GLTF) {
         const swing = Math.sin(phase * Math.PI * 2 - Math.PI / 2)
         const offDeck = steady(swing, -.73, .18) * stride
         const recover = steady(phase, .61, .88) * stride
-        const toeX = .218 * foot.sign - .32 * swing * stride
+        const toeX = .218 * foot.sign - .32 * swing * stride * direction
         const toeY = foot.sole + (board.air && !special ? .055 * Math.sin(airtime * Math.PI) : 0) - .106 * offDeck + .14 * recover
         const toeYaw = back ? -.17 + stride * 1.18 : .34 + pushWeight * .57
         groundFoot(foot, mount, heading, toeX, toeY, -.052 + offDeck * .25, toeYaw, dock)

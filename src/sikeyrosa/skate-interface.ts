@@ -57,7 +57,7 @@ export function skateInterface(session: ReturnType<typeof skateSession>) {
     update(board: Skate, now: number) {
       const spot = skateSpots.find(entry => Math.hypot(board.x - entry.at[0], board.z - entry.at[1]) <= 48)
       set('skate-location', spot?.name ?? 'Улицы Озерков')
-      set('skate-speed', String(Math.round(board.speed * 3.6)))
+      set('skate-speed', String(Math.round(Math.abs(board.speed) * 3.6)))
       set('skate-score', String(session.score))
       set('skate-best', String(session.best))
       const { attempt, line, notice } = session

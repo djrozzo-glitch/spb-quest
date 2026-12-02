@@ -40,7 +40,7 @@ export const barriers = district.lines.flatMap(line => {
   return parts
 })
 
-const wallFaces = [...barriers.filter(b => (b.kind === 'panels' || b.kind === 'wall') && b.height > 1.12),
+const wallFaces = [...barriers.filter(b => b.kind === 'wall' && b.height > 1.12),
   ...district.buildings.filter(building => building.kind !== 'roof' && building.kind !== 'canopy').flatMap(building =>
     building.rings.flatMap(ring => ring.slice(1).map((b, i) => ({ a: ring[i], b, height: building.height ?? (building.levels ?? 3) * 2.8, thickness: 0 }))))]
   .map(({ a: [x, z], b: [tx, tz], height, thickness }) => {
