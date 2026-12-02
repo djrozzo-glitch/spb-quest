@@ -6,7 +6,7 @@ import { createStreetCollision } from './street-collision'
 import { addTransit } from './transit'
 import { drawFences } from './wrought-fences'
 import { loggiaFacades } from './loggia-facades'
-import { roadClearance, zebraWidth } from './street-layout'
+import { crossings, schoolWestCrossing, zebraClearance, zebraMarkings, zebraWidth } from './street-layout'
 import { districtSky, type SkateSky } from './sky'
 import { addPassages } from './passages'
 import { wallArt } from './wall-art'
@@ -67,6 +67,10 @@ export function buildWorld() {
   const walk = terrain.path
   const serviceRoad = terrain.sideRoad
   const medianPaint = standard('#d9ccab')
+  const zebraPaint = new T.MeshBasicMaterial({
+    color: '#eee9d9', side: T.DoubleSide, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+  })
   const rail = standard('#625e60')
   const iron = standard('#535a65')
   const concrete = standard('#a49da0')
@@ -182,8 +186,8 @@ export function buildWorld() {
     [x0 - 120, z1 + 120], [x0 - 120, z0 - 120]]], -.02)
   const lawnKinds = new Set(['grass', 'park', 'wood'])
   const routeRoad = district.lines.filter(line => line.name === 'улица Сикейроса')
-  const clearways = district.lines.filter(line => line.kind === 'road' || line.kind === 'crossing' ||
-    line.kind === 'footway' || line.kind === 'path' || line.kind === 'track' || line.kind === 'tram')
+  const clearways = [...crossings, ...district.lines.filter(line => line.kind === 'road' ||
+    line.kind === 'footway' || line.kind === 'path' || line.kind === 'track' || line.kind === 'tram')]
 
   function beside(x: number, z: number, points: readonly Point[], radius: number) {
     for (let i = 1; i < points.length; i++) {
@@ -469,42 +473,47 @@ export function buildWorld() {
   for (const line of district.lines) {
     const { points, kind, width = 4.4 } = line
     if (kind === 'road') {
-      strip(points, width < 4.5 && line.name !== 'улица Сикейроса' ? serviceRoad : asphalt, width, .042)
-      if (line.name === 'улица Сикейроса') {
-        strip(points, medianPaint, .105, .048, -.43 * width)
-        for (let i = 1; i < points.length; i++) {
-          const [x, z] = points[i - 1], [tx, tz] = points[i]
-          const distance = Math.hypot(tx - x, tz - z)
-          for (let step = 2.1; step < distance - 1.6; step += 9.1) {
-            const f = step / distance
-            box(medianPaint, T.MathUtils.lerp(x, tx, f), .049, T.MathUtils.lerp(z, tz, f), 2.45, .01, .11, Math.atan2(z - tz, tx - x))
-          }
+      strip(points, width < 4.5 && line.name !== 'улица Сикейроса' ? serviceRoad : asphalt, width, .052)
+      if (line.name !== 'улица Сикейроса') continue
+      for (let i = 1; i < points.length; i++) {
+        const [x, z] = points[i - 1], [tx, tz] = points[i]
+        const distance = Math.hypot(tx - x, tz - z)
+        if (distance < .04) continue
+        const dx = (tx - x) / distance, dz = (tz - z) / distance
+        const centre = (step: number): Point => [x + dx * step + dz * .43 * width, z + dz * step - dx * .43 * width]
+        const cuts = Math.ceil(distance / .55)
+        let run = 0
+        for (let part = 0; part < cuts; part++) {
+          const start = distance * part / cuts, stop = distance * (part + 1) / cuts
+          if (zebraClearance(centre((start + stop) / 2), .38)) continue
+          if (start > run) strip([centre(run), centre(start)], medianPaint, .105, .062)
+          run = stop
+        }
+        if (distance > run) strip([centre(run), centre(distance)], medianPaint, .105, .062)
+        for (let step = 2.1; step < distance - 1.6; step += 9.1) {
+          const at: Point = [x + dx * step, z + dz * step]
+          if (zebraClearance(at, 1.45)) box(medianPaint, at[0], .065, at[1], 2.45, .008, .11, Math.atan2(-dz, dx))
         }
       }
     } else if (kind === 'tram') {
-      for (const side of [-.75, .75]) strip(points, rail, .095, .064, side)
+      for (const side of [-.75, .75]) strip(points, rail, .095, .067, side)
     } else if (sidewalkKinds.has(kind)) {
       strip(points, kind === 'pedestrian' || kind === 'steps' ? terrain.paving : walk,
-        kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, .033)
-      if (kind === 'crossing') {
-        let nextStripe = .30
-        for (let i = 1; i < points.length; i++) {
-          const [x,z] = points[i - 1], [tx,tz] = points[i]
-          const length = Math.hypot(tx - x, tz - z)
-          if (length < .03) continue
-          for (; nextStripe < length; nextStripe += .74) {
-            const f = nextStripe / length
-            const px = T.MathUtils.lerp(x, tx, f), pz = T.MathUtils.lerp(z, tz, f)
-            if (!roadClearance([px,pz], -.18)) {
-              box(medianPaint, px, .058, pz, .42, .010, zebraWidth, Math.atan2(z - tz, tx - x))
-            }
-          }
-          nextStripe -= length
-        }
-      }
+        kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, .030)
     } else if (kind === 'tree_row') {
       for (const [index, [x, z]] of points.entries()) tree(x, z, 6.2 + index % 5, buildingSeed(line.id) + index * 8191)
     }
+  }
+  strip(schoolWestCrossing.points, walk, 2.05, .031)
+  for (const { stripes } of zebraMarkings) for (const { at: [x,z], yaw } of stripes) {
+    const dx = Math.cos(yaw), dz = -Math.sin(yaw)
+    const len = .235, half = zebraWidth / 2, y = .074
+    quad(zebraPaint, [
+      [x - dx * len - dz * half, y, z - dz * len + dx * half],
+      [x + dx * len - dz * half, y, z + dz * len + dx * half],
+      [x + dx * len + dz * half, y, z + dz * len - dx * half],
+      [x - dx * len + dz * half, y, z - dz * len - dx * half],
+    ])
   }
 
   function bench(x: number, z: number) {
@@ -591,7 +600,7 @@ export function buildWorld() {
   kiosk(1.9, -316.1, 'CD · MP3 · КАССЕТЫ', '#344e62')
 
   addVehicles(scene)
-  addTransit(scene, collision)
+  const updateSignals = addTransit(scene, collision)
   addPassages(scene, collision.blocked)
 
   for (const [index, stage] of stages.entries()) {
@@ -616,7 +625,7 @@ export function buildWorld() {
     scene.add(group)
     markers.push(group)
   }
-  const updateYardProps = addYardProps(scene, collision)
+  const yardProps = addYardProps(scene, collision)
 
   for (const [material, batch] of batches) {
     const geometry = new T.BufferGeometry()
@@ -642,7 +651,7 @@ export function buildWorld() {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const updateSpirits = buildSpirits(scene)
   return {
-    scene, markers, skatePavement: terrain.path, blocked: collision.blocked,
+    scene, markers, skatePavement: terrain.path, blocked: collision.blocked, finds: yardProps.finds,
     sky,
     setSkating(skating: boolean, weather: SkateSky = 'day') {
       sky.set(skating ? weather : 'night')
@@ -656,7 +665,8 @@ export function buildWorld() {
     },
     update(player: { x: number; z: number }, seconds: number) {
       if (!reducedMotion) water.uniforms.waterTime.value = seconds
-      updateYardProps(reducedMotion ? 0 : seconds)
+      updateSignals(seconds)
+      yardProps.update(reducedMotion ? 0 : seconds)
       updateSpirits(player, seconds, !bright)
     },
   }

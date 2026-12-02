@@ -1,12 +1,12 @@
 import { district, type Line, type MapPoint, type Point } from './district'
 import type { Blocked } from './street-collision'
 
-export const zebraWidth = 2.7
+export const zebraWidth = 3.25
 type Segment = { a: Point; b: Point; tx: number; tz: number; length: number }
 type Road = Segment & { half: number; line: Line }
-type Anchor = { at: Point; yaw: number; pedestrian: boolean }
+type Anchor = { at: Point; yaw: number; kind: 'pedestrian' | 'vehicle' | 'sign'; crossing?: string }
+type Zebra = { at: Point; yaw: number }
 const roadLines = district.lines.filter(line => line.kind === 'road')
-export const crossings = district.lines.filter(line => line.kind === 'crossing')
 
 function segments(points: readonly Point[]): Segment[] {
   return points.slice(1).flatMap((b, i) => {
@@ -20,7 +20,6 @@ function segments(points: readonly Point[]): Segment[] {
 const roads: Road[] = roadLines.flatMap(line =>
   segments(line.points).map(segment => ({ ...segment, line, half: (line.width ?? 4.4) / 2 })))
 const mainRoads = roads.filter(road => road.line.name || road.half >= 3)
-const zebraSegments = crossings.flatMap(line => segments(line.points))
 const paths = district.lines.filter(line => ['footway', 'path', 'pedestrian', 'steps', 'cycleway'].includes(line.kind))
   .flatMap(line => segments(line.points))
 
@@ -38,7 +37,6 @@ function within(at: Point, spans: readonly Segment[], radius: number) {
 export function roadClearance(at: Point, margin = 0) {
   return !roads.some(road => project(at, road).distance < road.half + margin)
 }
-export const zebraClearance = (at: Point, margin = 0) => !within(at, zebraSegments, zebraWidth / 2 + margin)
 export const pathClearance = (at: Point, margin: number) => !within(at, paths, margin)
 
 function nearestRoad(at: Point, roadsToSearch: readonly Road[]) {
@@ -50,36 +48,89 @@ function nearestRoad(at: Point, roadsToSearch: readonly Road[]) {
   return nearest
 }
 
+const mappedCrossings = district.lines.filter(line => line.kind === 'crossing')
+const mappedSpans = mappedCrossings.flatMap(line => segments(line.points))
+const nodeCrossings: Line[] = district.points.flatMap(point => {
+  if (point.kind !== 'crossing' || within(point.at, mappedSpans, 3)) return []
+  const nearest = nearestRoad(point.at, roads)
+  if (!nearest || nearest.distance > 1.4) return []
+  const { at: [x, z], road: { tx, tz, half } } = nearest
+  const reach = half + .8
+  return [{ id: point.id, kind: 'crossing', points: [[x - tz * reach, z + tx * reach], [x + tz * reach, z - tx * reach]] }]
+})
+
+// The junction west of the school stops joins both carriageways in the map,
+// but the footpath only reaches its north side. Give it a complete in-game crossing.
+export const schoolWestCrossing: Line = {
+  id: 'game/school-west', kind: 'crossing', points: [[843.6, -101.6], [844.8, -66.9]],
+}
+export const crossings = [...mappedCrossings, ...nodeCrossings, schoolWestCrossing]
+const crossingSpans = crossings.map(line => ({ line, spans: segments(line.points) }))
+const zebraSegments = crossingSpans.flatMap(({ spans }) => spans)
+export const zebraClearance = (at: Point, margin = 0) => !within(at, zebraSegments, zebraWidth / 2 + margin)
+
+function onAsphalt([x, z]: Point) {
+  return roads.some(({ a, tx, tz, length, half }) => {
+    const dx = x - a[0], dz = z - a[1]
+    const along = dx * tx + dz * tz
+    return along >= -.04 && along <= length + .04 && Math.abs(dx * -tz + dz * tx) <= half - .035
+  })
+}
+
+export const zebraMarkings = crossingSpans.flatMap(({ line, spans }) => {
+  const stripes: Zebra[] = []
+  let step = .32
+  for (const { a, tx, tz, length } of spans) {
+    for (; step < length; step += .72) {
+      const at: Point = [a[0] + tx * step, a[1] + tz * step]
+      if (onAsphalt(at)) stripes.push({ at, yaw: Math.atan2(-tz, tx) })
+    }
+    step -= length
+  }
+  return stripes.length ? [{ line, stripes }] : []
+})
+
 export function placeTrafficSignals(blocked: Blocked) {
   const placed: Anchor[] = []
-  function add(at: Point, yaw: number, pedestrian: boolean) {
-    if (!roadClearance(at, .34) || !zebraClearance(at, .32) || !pathClearance(at, .48)) return false
-    if (blocked(...at, 0, .24) || placed.some(p => Math.hypot(at[0] - p.at[0], at[1] - p.at[1]) < 1.55)) return false
-    placed.push({ at, yaw, pedestrian })
+  function add(at: Point, yaw: number, kind: Anchor['kind'], crossing?: string) {
+    if (!roadClearance(at, .34) || !zebraClearance(at, .34) || !pathClearance(at, .48)) return false
+    if (blocked(...at, 0, .24) || placed.some(p => Math.hypot(at[0] - p.at[0], at[1] - p.at[1]) < 1.35)) return false
+    placed.push({ at, yaw, kind, crossing })
     return true
   }
   const regulated = new Set<Line>()
   const vehicle: MapPoint[] = []
   for (const signal of district.points.filter(point => point.kind === 'traffic_signals')) {
     let source: Line | undefined, min = 5.2
-    for (const crossing of crossings) for (const span of segments(crossing.points)) {
+    for (const { line, spans } of crossingSpans) for (const span of spans) {
       const distance = project(signal.at, span).distance
-      if (distance < min) { source = crossing; min = distance }
+      if (distance < min) { source = line; min = distance }
     }
     if (source) regulated.add(source)
     else vehicle.push(signal)
   }
-  for (const line of regulated) {
-    const spans = segments(line.points)
-    if (!spans.length) continue
-    const first = spans[0], last = spans[spans.length - 1]
-    for (const [span, end] of [[first, -1], [last, 1]] as const) {
-      const base = end < 0 ? span.a : span.b
-      const forwardX = -end * span.tx, forwardZ = -end * span.tz
-      const yaw = Math.atan2(forwardX, forwardZ)
-      const offsets = [0, .65, 1.25, 2, 3.2, 4.6, 6]
-      offsets.some(along => [1.85, -1.85, 2.65, -2.65, 3.45, -3.45].some(side =>
-        add([base[0] - forwardX * along - forwardZ * side, base[1] - forwardZ * along + forwardX * side], yaw, true)))
+  for (const { line, stripes } of zebraMarkings) {
+    const controlled = regulated.has(line)
+    const prominent = stripes.some(({ at }) => mainRoads.some(road => project(at, road).distance < .5))
+    if (!controlled && !prominent) continue
+    const [first, last] = [stripes[0], stripes.at(-1)!]
+    const dx = last.at[0] - first.at[0], dz = last.at[1] - first.at[1]
+    const length = Math.hypot(dx, dz)
+    if (length < .5) continue
+    for (const [base, end] of [[first.at, -1], [last.at, 1]] as const) {
+      const forwardX = -end * dx / length, forwardZ = -end * dz / length
+      const sideX = forwardZ, sideZ = -forwardX
+      const across = Math.atan2(forwardX, forwardZ), approach = Math.atan2(sideX, sideZ)
+      const offsets = [.65, 1.25, 2, 2.8, 3.8, 5, 6]
+      const roadside = (sides: number[], yaw: number, kind: Anchor['kind']) => offsets.some(back =>
+        sides.some(side => add([base[0] - forwardX * back + sideX * side, base[1] - forwardZ * back + sideZ * side],
+          yaw, kind, line.id)))
+      if (controlled) {
+        roadside([-2.05, 2.05, -2.7, 2.7, -3.4, 3.4], across, 'pedestrian')
+        roadside([3.35, 4.5, 5.6, 6.7], approach, 'vehicle')
+      } else {
+        roadside([2.25, 3.1, 4.25, 5.4], approach, 'sign')
+      }
     }
   }
   for (const signal of vehicle) {
@@ -88,11 +139,11 @@ export function placeTrafficSignals(blocked: Blocked) {
     const { road, at } = projection, { tx, tz, half } = road
     const side = (signal.at[0] - at[0]) * -tz + (signal.at[1] - at[1]) * tx < 0 ? -1 : 1
     const yaw = Math.atan2(-tx * side, -tz * side)
-    if (add(signal.at, yaw, false)) continue
+    if (add(signal.at, yaw, 'vehicle')) continue
     for (const distance of [.64, 1.15, 2, 3.4, 5]) {
       if ([0, -2, 2, -4, 4, -7, 7].some(along =>
         add([at[0] - tz * side * (half + distance) + tx * along,
-          at[1] + tx * side * (half + distance) + tz * along], yaw, false))) break
+          at[1] + tx * side * (half + distance) + tz * along], yaw, 'vehicle'))) break
     }
   }
   return placed

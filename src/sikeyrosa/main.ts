@@ -10,6 +10,7 @@ import { skateView, type SkateCamera } from './skate-view'
 import { skateSession, type challenges, type RideResult } from './skate-session'
 import { skateInterface } from './skate-interface'
 import { skateReplay } from './skate-replay'
+import { rideGuide, yardAlbum } from './ride-guide'
 import { skateAudio } from './skate-audio'
 import type { SkateSky } from './sky'
 import { mappedCollision, type Blocked } from './street-collision'
@@ -17,6 +18,7 @@ import './style.css'
 
 const get = <Element extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as Element
 const sceneView = get('view')
+sceneView.tabIndex = -1
 const hud = get('hud')
 const rideHud = get('skate-hud')
 const rideMini = get<HTMLCanvasElement>('skate-minimap')
@@ -35,6 +37,7 @@ const rideAudio = skateAudio()
 const session = skateSession()
 const rideUI = skateInterface(session)
 const replay = skateReplay()
+const guide = rideGuide(get('skate-practice'), get('skate-practice-skip'), get('skate-practice-next'))
 const witnessed = new Set<Tale>()
 const heard = new Set<Tale>()
 const cueText = get('spirit-cue')
@@ -140,6 +143,7 @@ try {
   renderer = undefined
   world = undefined
 }
+const album = yardAlbum(world?.finds ?? [])
 setView(!webglAvailable)
 window.addEventListener('resize', resize)
 resize()
@@ -200,10 +204,12 @@ function screen(next: Mode) {
   if (mode !== 'skate') pendingTrick = undefined
   if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock()
   if (mode === 'walk') refreshObjective()
+  else if (mode === 'skate') sceneView.focus({ preventScroll: true })
   else if (mode === 'pause') get('resume').focus()
   else if (mode === 'skate-pause') {
     get<HTMLButtonElement>('skate-watch').disabled = replay.length < .6 || overhead
     get('skate-cancel-attempt').hidden = !session.attempt
+    get('skate-train').hidden = Boolean(session.attempt)
     get('skate-resume').focus()
   } else if (mode === 'skate-desk') get('skate-challenge-list').querySelector('button')?.focus()
   else if (mode === 'skate-result') get('skate-result-retry').focus()
@@ -236,7 +242,7 @@ function resetRide(index: number, challenge?: Challenge, marker?: typeof startMa
   } else if (challenge?.id === 'school-manual') {
     board.x = board.clearX = 863
     board.z = board.clearZ = -59.5
-  } else if (marker) {
+  } else if (marker && !challenge) {
     board.x = board.clearX = marker.x
     board.z = board.clearZ = marker.z
     board.yaw = marker.yaw
@@ -260,6 +266,7 @@ function beginRide() {
   session.reset()
   startMarker = undefined
   resetRide(0)
+  guide.start()
   screen('skate')
 }
 
@@ -271,6 +278,8 @@ function markStart() {
 }
 
 function startChallenge(challenge: Challenge) {
+  startMarker = undefined
+  guide.dismiss()
   resetRide(challenge.spot, challenge)
   screen('skate')
 }
@@ -367,7 +376,19 @@ function openNotebook() {
 function openMap() {
   if (mode !== 'walk' && mode !== 'skate') return
   get('route-list').hidden = skating
-  get('skate-map-note').hidden = !skating
+  get('skate-map-info').hidden = !skating
+  if (skating && album.finds.length) {
+    get('skate-album').hidden = false
+    get('skate-album-count').textContent = `Дворовые находки · ${album.found.size} из ${album.finds.length}`
+    get('skate-album-list').replaceChildren(...album.finds.map(({ id, title, at }) => {
+      const item = document.createElement('li')
+      const found = album.found.has(id)
+      item.toggleAttribute('data-found', found)
+      item.textContent = found ? title : `Не осмотрено · ${Math.round(Math.hypot(board.x - at[0], board.z - at[1]))} м`
+      return item
+    }))
+  }
+  get('close-map').textContent = skating ? 'Продолжить кататься' : 'Вернуться на улицу'
   const list = skating ? [] : stages.map((entry, index) => {
     const item = document.createElement('li')
     item.textContent = entry.place
@@ -477,6 +498,14 @@ get('start-skate').onclick = () => { rideAudio.unlock(); beginRide() }
 get('skate-map').onclick = openMap
 get('skate-pause-button').onclick = () => screen('skate-pause')
 get('skate-resume').onclick = () => screen('skate')
+get('skate-restart').onclick = () => { resetRide(spotIndex, session.attempt?.challenge, startMarker); screen('skate') }
+get('skate-train').onclick = () => {
+  startMarker = undefined
+  resetRide(0)
+  guide.start(true)
+  screen('skate')
+}
+get('skate-practice-next').onclick = () => { guide.dismiss(); openDesk() }
 get('skate-quit').onclick = backToMenu
 get('skate-challenges').onclick = get('skate-open-desk').onclick = get('skate-result-desk').onclick = openDesk
 get('skate-close-desk').onclick = () => screen(returnFromDesk)
@@ -523,12 +552,25 @@ function nextCamera() {
   cameraControl.dispatchEvent(new Event('change'))
 }
 get('skate-camera-button').onclick = nextCamera
-get('skate-spots').replaceChildren(...skateSpots.map((spot, index) => {
-  const button = document.createElement('button')
-  button.textContent = spot.name
-  button.onclick = () => { session.abandon(); startMarker = undefined; resetRide(index); screen('skate') }
-  return button
-}))
+function jumpToSpot(index: number, marker?: typeof startMarker) {
+  session.abandon()
+  startMarker = marker
+  resetRide(index, undefined, marker)
+  guide.hide()
+  screen('skate')
+}
+for (const id of ['skate-spots', 'skate-map-spots']) {
+  get(id).replaceChildren(...skateSpots.map((spot, index) => {
+    const button = document.createElement('button')
+    button.textContent = spot.name
+    button.onclick = () => jumpToSpot(index)
+    return button
+  }))
+}
+const metroButton = document.createElement('button')
+metroButton.textContent = 'Метро «Озерки»'
+metroButton.onclick = () => jumpToSpot(0, { x: spawn[0], z: spawn[1], yaw: -Math.PI / 2 })
+get('skate-map-spots').append(metroButton)
 const listen = get<HTMLButtonElement>('listen')
 listen.onclick = async () => {
   listen.disabled = true
@@ -601,6 +643,7 @@ window.addEventListener('keydown', event => {
       return
     }
     const trick = rideTricks.get(code)
+    if (code === 'Space' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')) return
     if (trick) {
       event.preventDefault()
       if (!event.repeat) pendingTrick = trick
@@ -665,6 +708,9 @@ function rideFrame(delta: number) {
   rideAudio.update(board)
   replay.capture(board, delta)
   const result = session.update(board, delta, crashed)
+  guide.update(board)
+  const find = album.visit(board)
+  if (find) session.message(`Находка · ${find.title} · ${album.found.size}/${album.finds.length}`)
   if (result) showRideResult(result)
 }
 
@@ -705,10 +751,10 @@ function animate(now: number) {
     }
     if (mode === 'skate') {
       rideUI.update(board, now)
-      drawMap(rideMini, board, -1, 'mini', true)
+      drawMap(rideMini, board, -1, 'mini', true, album)
     }
-    if (overhead) drawMap(walkingMap, pose, quest ? stageIndex : -1, 'street', skating)
-    if (mode === 'map') drawMap(chart, pose, quest ? stageIndex : -1, 'overview', skating)
+    if (overhead) drawMap(walkingMap, pose, quest ? stageIndex : -1, 'street', skating, album)
+    if (mode === 'map') drawMap(chart, pose, quest ? stageIndex : -1, 'overview', skating, album)
     nextMap = now + 95
   }
   requestAnimationFrame(animate)

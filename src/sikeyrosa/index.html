@@ -20,7 +20,7 @@
         <button id="start-quest" class="primary">Начать квест</button>
         <button id="free-walk">Свободная прогулка</button>
       </div>
-      <p class="keyboard-hint">WASD — ходьба · мышь — обзор · M — карта</p>
+      <p class="keyboard-hint">Шесть скейт-заданий, свободное катание и находки во дворах.</p>
       <p id="fallback-notice" class="secondary" role="status" hidden>На этом устройстве включён вид сверху. Весь квест доступен на карте.</p>
       <footer class="credit">
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
@@ -88,6 +88,11 @@
       <span class="ride-best">Лучшая линия <b id="skate-best">0</b></span>
       <p id="skate-trick" role="status" hidden></p>
     </div>
+    <section id="skate-practice" aria-label="Разминка" hidden>
+      <div aria-live="polite"><strong></strong><span></span></div>
+      <button id="skate-practice-next" class="skate-primary" hidden>Выбрать задание</button>
+      <button id="skate-practice-skip">Пропустить</button>
+    </section>
     <p class="skate-help"><kbd>W</kbd> разгон · <kbd>A D</kbd> поворот · <kbd>S</kbd> тормоз / назад · <kbd>Пробел</kbd> олли<br><kbd>Q</kbd> кикфлип · <kbd>G</kbd> хилфлип · <kbd>C</kbd> грэб · <kbd>Shift</kbd> мэнуал · <kbd>F</kbd> сальто · <kbd>X</kbd> 360°</p>
     <div id="skate-touch" role="group" aria-label="Управление скейтбордом">
       <div class="skate-steer">
@@ -116,6 +121,8 @@
         <button id="skate-resume" class="skate-primary">Продолжить кататься</button>
         <button id="skate-open-desk">Задания</button>
         <button id="skate-watch">Смотреть повтор</button>
+        <button id="skate-restart">Вернуться на старт</button>
+        <button id="skate-train">Разминка</button>
       </div>
       <h3>Перейти на площадку</h3>
       <div id="skate-spots" class="actions"></div>
@@ -207,7 +214,14 @@
       <h2 id="map-title">Улица Сикейроса</h2>
       <canvas id="map-canvas" aria-label="Карта маршрута от метро Озерки до проспекта Художников"></canvas>
       <ol id="route-list"></ol>
-      <p id="skate-map-note" class="secondary" hidden>Зелёным отмечены три площадки, бежевым — уличные рампы. Кататься можно по всему району.</p>
+      <div id="skate-map-info" hidden>
+        <p class="secondary">Зелёный квадрат — площадка, бежевая метка — рампа, фиолетовый ромб — дворовая находка.</p>
+        <div id="skate-map-spots" class="actions" aria-label="Быстрый переход к площадке"></div>
+        <details id="skate-album" hidden>
+          <summary id="skate-album-count"></summary>
+          <ul id="skate-album-list"></ul>
+        </details>
+      </div>
       <div class="actions map-actions">
         <button id="close-map" class="primary">Вернуться на улицу</button>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>

@@ -147,42 +147,83 @@ export function addTransit(scene: T.Scene, collision: ReturnType<typeof createSt
     piece(group, paper, -width * .333, 1.50, -.769, .50, .666, 1, plane)
     piece(group, frosted, 0, 2.433, 0, Math.min(2.2, width * .55), .025, .078)
   }
-  const lensColors = ['#493330', '#554128', '#285342']
-  const activeColors = ['#ff4c42', '#ffb234', '#56de7a']
-  const off = lensColors.map(color => paint(color, .49))
-  const on = activeColors.map(color => new T.MeshBasicMaterial({ color, toneMapped: false }))
-  const pictogram = new T.MeshBasicMaterial({
+  const off = ['#493330', '#554128', '#285342'].map(color => paint(color, .49))
+  const on = ['#ff4c42', '#ffb234', '#56de7a'].map(color => new T.MeshBasicMaterial({ color, toneMapped: false }))
+  const figure = (ctx: CanvasRenderingContext2D, color: string, walking: boolean) => {
+    ctx.fillStyle = color
+    ctx.beginPath(); ctx.arc(48, 23, 8, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = color
+    ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    ctx.beginPath(); ctx.moveTo(48, 36); ctx.lineTo(48, 57)
+    ctx.moveTo(34, 50); ctx.lineTo(48, 36); ctx.lineTo(62, walking ? 53 : 50)
+    ctx.moveTo(walking ? 32 : 39, 78); ctx.lineTo(48, 57); ctx.lineTo(walking ? 66 : 57, 78); ctx.stroke()
+  }
+  const pedestrianOn = [false, true].map(walking => new T.MeshBasicMaterial({
     map: canvasTexture(96, 96, ctx => {
-      ctx.fillStyle = '#321f1e'
+      ctx.fillStyle = walking ? '#172e23' : '#321f1e'
       ctx.fillRect(0, 0, 96, 96)
-      ctx.fillStyle = '#ff5147'
-      ctx.beginPath(); ctx.arc(48, 23, 8, 0, Math.PI * 2); ctx.fill()
-      ctx.strokeStyle = '#ff5147'
-      ctx.lineWidth = 8; ctx.lineCap = 'round'
-      ctx.beginPath(); ctx.moveTo(48, 36); ctx.lineTo(48, 58)
-      ctx.moveTo(33, 49); ctx.lineTo(48, 37); ctx.lineTo(63, 49)
-      ctx.moveTo(39, 78); ctx.lineTo(48, 58); ctx.lineTo(57, 78); ctx.stroke()
+      figure(ctx, walking ? '#72fa9b' : '#ff685e', walking)
+    }), toneMapped: false,
+  }))
+  const crossingSign = new T.MeshBasicMaterial({
+    map: canvasTexture(96, 96, ctx => {
+      ctx.fillStyle = '#ecebdf'; ctx.fillRect(0, 0, 96, 96)
+      ctx.fillStyle = '#245996'; ctx.fillRect(4, 4, 88, 88)
+      ctx.fillStyle = '#f1eee0'
+      ctx.beginPath(); ctx.moveTo(48,12); ctx.lineTo(83,77); ctx.lineTo(13,77); ctx.closePath(); ctx.fill()
+      ctx.save(); ctx.translate(17, 18); ctx.scale(.64, .64)
+      figure(ctx, '#232930', true)
+      ctx.restore()
+      ctx.fillStyle = '#232930'
+      for (const x of [25, 38, 51, 64]) ctx.fillRect(x, 70, 7, 4)
     }), toneMapped: false,
   })
+  const displays: {
+    lenses: { mesh: T.Mesh; channel: number }[]; pedestrian: boolean; offset: number
+  }[] = []
   for (const [index, signal] of placeTrafficSignals(collision.blocked).entries()) {
     const group = new T.Group()
-    group.name = signal.pedestrian ? 'Pedestrian signal' : 'Vehicle signal'
+    const pedestrian = signal.kind === 'pedestrian', sign = signal.kind === 'sign'
+    group.name = sign ? 'Crossing sign' : pedestrian ? 'Pedestrian signal' : 'Vehicle signal'
+    group.userData.crossing = signal.crossing
     group.position.set(signal.at[0], 0, signal.at[1])
     group.rotation.y = signal.yaw
     signalRoot.add(group)
-    const height = signal.pedestrian ? 2.63 : 3.78
+    const height = sign ? 2.45 : pedestrian ? 2.70 : 3.78
     piece(group, galv, 0, height / 2, 0, .058, height, .058, post)
     piece(group, charcoal, 0, .104, 0, .087, .19, .087, post)
-    piece(group, galv, 0, height - .11, .13, .065, .085, .24)
-    const cells = signal.pedestrian ? [0,2] : [0,1,2]
-    piece(group, charcoal, 0, height - .30, .213, .312, .24 * cells.length + .067, .163)
-    for (const [i, channel] of cells.entries()) {
-      const y = height - .30 + ((cells.length - 1) / 2 - i) * .225
-      piece(group, charcoal, 0, y, .307, .104, .104, 1, trimRing)
-      piece(group, signal.pedestrian && channel === 0 ? pictogram : !signal.pedestrian && channel === (index % 2 ? 0 : 2) ? on[channel] : off[channel],
-        0, y, .300, .087, .087, 1, round)
-      piece(group, charcoal, 0, y + .091, .336, .19, .041, .11)
-    }
     collision.circle(signal.at[0], signal.at[1], .105, height)
+    if (sign) {
+      piece(group, galv, 0, height, .035, .66, .66, .039)
+      piece(group, crossingSign, 0, height, .057, .65, .65, 1, plane)
+      piece(group, crossingSign, 0, height, .013, .65, .65, 1, plane).rotation.y = Math.PI
+      continue
+    }
+    const cells = pedestrian ? [0,2] : [0,1,2]
+    const lenses = cells.map((channel, i) => {
+      const y = height - .32 + ((cells.length - 1) / 2 - i) * .278
+      piece(group, charcoal, 0, y, .331, .126, .126, 1, trimRing)
+      piece(group, charcoal, 0, y + .106, .379, .22, .051, .14)
+      const mesh = piece(group, off[channel], 0, y, .335, .104, .104, 1, round)
+      return { mesh, channel }
+    })
+    piece(group, galv, 0, height - .32, .13, .065, .085, .24)
+    piece(group, charcoal, 0, height - .32, .233, .37, .268 * cells.length + .07, .19)
+    const offset = signal.crossing ? [...signal.crossing].reduce((sum, char) => sum + char.charCodeAt(0), 0) : index * 3
+    displays.push({ lenses, pedestrian, offset })
+  }
+  let previousSecond = -1
+  return (time: number) => {
+    const second = Math.floor(time)
+    if (previousSecond === second) return
+    previousSecond = second
+    for (const { lenses, pedestrian, offset } of displays) {
+      const phase = (second + offset) % 30
+      const active = pedestrian ? (phase >= 19 && phase < 27 ? 2 : 0)
+        : phase < 15 ? 2 : phase < 17 ? 1 : 0
+      for (const { mesh, channel } of lenses) {
+        mesh.material = active !== channel ? off[channel] : pedestrian ? pedestrianOn[channel === 2 ? 1 : 0] : on[channel]
+      }
+    }
   }
 }

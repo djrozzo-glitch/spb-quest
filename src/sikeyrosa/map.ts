@@ -1,10 +1,13 @@
 import { district, extent, stages, type Point } from './district'
+import type { YardFind } from './yard-props'
+import { zebraMarkings } from './street-layout'
 import { barriers } from './street-collision'
 import { skateSpots, streetBanks } from './skate'
 import { carShapes, parkedCars } from './vehicles'
 
 export type Pose = { x: number; z: number; yaw: number }
 type MapMode = 'overview' | 'mini' | 'street'
+type FindMarkers = { finds: readonly YardFind[]; found: ReadonlySet<string> }
 const [left, north, right, south] = district.bounds
 const spanX = right - left
 const spanZ = south - north
@@ -63,6 +66,12 @@ function makeAtlas() {
     }
     path(ctx, line.points)
   }
+  ctx.strokeStyle = '#b7b7a0'
+  ctx.lineWidth = .85
+  for (const { stripes } of zebraMarkings) for (const { at: [x,z], yaw } of stripes) {
+    const w = Math.sin(yaw) * 1.48, d = Math.cos(yaw) * 1.48
+    path(ctx, [[x - w, z - d], [x + w, z + d]])
+  }
   ctx.strokeStyle = '#68746a'
   ctx.lineWidth = .82
   for (const { a, b } of barriers) path(ctx, [a, b])
@@ -103,7 +112,7 @@ function makeAtlas() {
 
 export function districtMap() {
   const atlas = makeAtlas()
-  return function draw(canvas: HTMLCanvasElement, player: Pose, active: number, mode: MapMode, skating = false) {
+  return function draw(canvas: HTMLCanvasElement, player: Pose, active: number, mode: MapMode, skating = false, album?: FindMarkers) {
     const width = canvas.clientWidth, height = canvas.clientHeight
     if (width === 0 || height === 0) return
     const dpi = Math.min(window.devicePixelRatio || 1, 1.7)
@@ -154,6 +163,16 @@ export function districtMap() {
         const length = bank.profile[bank.profile.length - 1][0] * zoom
         ctx.fillRect(sx(bank.x), sy(bank.z - bank.width / 2), Math.max(3, length), Math.max(2, bank.width * zoom))
       }
+    }
+    if (skating && album) for (const { id, at: [x,z] } of album.finds) {
+      const px = sx(x), py = sy(z), size = overview ? 4.2 : 3.8
+      const found = album.found.has(id)
+      if (found && !overview) continue
+      ctx.beginPath()
+      ctx.moveTo(px, py - size); ctx.lineTo(px + size, py); ctx.lineTo(px, py + size); ctx.lineTo(px - size, py); ctx.closePath()
+      ctx.fillStyle = found ? '#858584' : '#e1afe4'
+      ctx.fill()
+      ctx.strokeStyle = '#283439'; ctx.lineWidth = 1.1; ctx.stroke()
     }
     if (!skating) for (const [i, stage] of stages.entries()) {
       const x = sx(stage.at[0]), y = sy(stage.at[1])

@@ -8,6 +8,7 @@ import type { createStreetCollision } from './street-collision'
 import printsUrl from './assets/yard-prints.webp?inline'
 
 type Theme = 'phone' | 'crt' | 'noodles' | 'floppy' | 'disc' | 'club' | 'payphone' | 'cat' | 'tapes' | 'portable' | 'modem' | 'magazines' | 'diskettes'
+export type YardFind = { id: string; title: string; at: Point }
 type Site = { theme: Theme; title: string; spots: readonly Point[]; yaw: number; radius: number; height: number }
 const sites: readonly Site[] = [
   { theme: 'phone', title: 'Памятник пропущенному', spots: [[575, -99.6], [574, -82], [595, -102.5]], yaw: -1.30, radius: 1.02, height: 3.55 },
@@ -385,6 +386,7 @@ export function addYardProps(scene: T.Scene, collision: ReturnType<typeof create
     },
   }
 
+  const finds: YardFind[] = []
   const softShadow = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   for (const site of sites) {
     const at = placement(site, collision)
@@ -396,13 +398,14 @@ export function addYardProps(scene: T.Scene, collision: ReturnType<typeof create
     item.name = site.title
     item.userData = { theme: site.theme, radius: site.radius }
     root.add(item)
+    finds.push({ id: site.theme, title: site.title, at })
     piece(item, shadow, .14, .059, -.11, site.radius * 2.9, 1, site.radius * 2.32, softShadow)
     builds[site.theme](item)
     collision.circle(x, z, site.radius * .85, site.height)
   }
 
   let lastFrame = -1
-  return (seconds: number) => {
+  function update(seconds: number) {
     const frame = Math.floor(seconds * 2.5)
     if (frame === lastFrame) return
     lastFrame = frame
@@ -423,4 +426,5 @@ export function addYardProps(scene: T.Scene, collision: ReturnType<typeof create
       texture.needsUpdate = true
     }
   }
+  return { finds, update }
 }

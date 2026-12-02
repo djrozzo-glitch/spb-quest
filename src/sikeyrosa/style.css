@@ -351,3 +351,49 @@ h1 {
   .skate-stats { bottom: calc(7.1rem + env(safe-area-inset-bottom)); }
   .skate-balance { bottom: calc(8.4rem + env(safe-area-inset-bottom)); }
 }
+
+#skate-practice {
+  position: absolute;
+  left: clamp(.7rem, 3vw, 1.6rem);
+  top: clamp(5.15rem, 10vh, 7.3rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .38rem .7rem;
+  width: min(19rem, calc(100vw - 1.4rem));
+  padding: .65rem .72rem;
+  border: 1px solid #53675f;
+  border-left: .18rem solid #d9ec88;
+  border-radius: .45rem;
+  background: #192b2eec;
+  color: #f0ebd9;
+  pointer-events: auto;
+}
+#skate-practice strong { display: block; color: #e2ee9c; font-size: .86rem; }
+#skate-practice span { display: block; margin-top: .18rem; font-size: .77rem; line-height: 1.34; }
+#skate-practice button { min-height: 2.45rem; padding: .3rem .44rem; font-size: .73rem; }
+#skate-practice-next { grid-row: 2; grid-column: 1 / -1; }
+#skate-practice-skip { grid-row: 1; grid-column: 2; }
+#skate-map-spots { margin-top: .6rem; }
+#skate-map-spots button { margin: 0; }
+#skate-album { margin-top: .75rem; }
+#skate-album summary { cursor: pointer; }
+#skate-album-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .24rem .85rem;
+  margin: .45rem 0 0;
+  padding-inline-start: 1.15rem;
+  font-size: .79rem;
+  color: #d3ddc9;
+}
+#skate-album-list li[data-found] { color: #e2ee9c; }
+@media (max-width: 720px) {
+  #skate-practice { top: 4.25rem; width: min(16rem, 58vw); }
+}
+@media (max-width: 430px) {
+  #skate-practice { width: calc(100vw - 9.4rem); }
+}
+@media (pointer: coarse) {
+  #skate-practice button { min-height: 44px; }
+}
