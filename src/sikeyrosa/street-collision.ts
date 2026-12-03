@@ -1,5 +1,6 @@
 import { carSurface, parkedCars } from './vehicles'
-import { district, inArea, isBlocked, type Point } from './district'
+import { buildingPassages, district, inArea, isBlocked, type Point } from './district'
+import { atFraction, partitionWall, wallOpenings } from './building-passages'
 import { pathClearance, roadClearance, zebraClearance } from './street-layout'
 
 export type BarrierKind = 'ornate' | 'cross' | 'low' | 'wall' | 'hedge'
@@ -67,11 +68,18 @@ for (const building of district.buildings.filter(item => lawnFronts.has(item.id)
     }
   }
 }
-export const barriers = [...mappedBarriers, ...frontageRailing]
+const underpasses = [...buildingPassages.values()].flat()
+export const barriers = [...mappedBarriers,...frontageRailing].flatMap(barrier =>
+  partitionWall(wallOpenings(barrier.a,barrier.b,underpasses)).filter(piece=>!piece.open)
+    .map(({start,end})=>({...barrier,a:atFraction(barrier.a,barrier.b,start),b:atFraction(barrier.a,barrier.b,end)})))
 
 const wallFaces = [...barriers.filter(b => b.kind === 'wall' && b.height > 1.12),
   ...district.buildings.filter(building => building.kind !== 'roof' && building.kind !== 'canopy').flatMap(building =>
-    building.rings.flatMap(ring => ring.slice(1).map((b, i) => ({ a: ring[i], b, height: building.height ?? (building.levels ?? 3) * 2.8, thickness: 0 }))))]
+    building.rings.flatMap(ring => ring.slice(1).flatMap((b,i) => {
+      const a=ring[i]
+      return partitionWall(wallOpenings(a,b,buildingPassages.get(building.id)??[])).filter(piece=>!piece.open)
+        .map(({start,end})=>({a:atFraction(a,b,start),b:atFraction(a,b,end),height:building.height??(building.levels??3)*2.8,thickness:0}))
+    })))]
   .map(({ a: [x, z], b: [tx, tz], height, thickness }) => {
     const dx = tx - x, dz = tz - z
     return { x, z, dx, dz, height, thickness, length2: dx * dx + dz * dz }
@@ -143,7 +151,7 @@ export function createStreetCollision() {
   }
 
   const blocked: Blocked = (x, z, y = 0, radius = .29) => {
-    if (isBlocked(x, z)) return true
+    if (isBlocked(x, z, y, radius)) return true
     if (y < 2.31) for (const car of parkedCars) {
       if (Math.abs(x - car.x) > 3 || Math.abs(z - car.z) > 3) continue
       if (y + .017 < carSurface(car, x, z, radius)) return true

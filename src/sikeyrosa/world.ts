@@ -9,13 +9,14 @@ import { drawFences } from './wrought-fences'
 import { loggiaFacades } from './loggia-facades'
 import { crossings, crossingWalkway, isMainRoad, outsideRoads, zebraClearance, zebraMarkings, zebraWidth } from './street-layout'
 import { districtSky, type SkateSky } from './sky'
+import { atFraction, clipPassageFace, cornerWalkways, crossingIntervals, partitionWall, throughPoint, wallOpenings } from './building-passages'
 import { addPassages } from './passages'
 import { wallArt } from './wall-art'
 import { addYardProps } from './yard-props'
 import { addVehicles } from './vehicles-view'
 import { buildSpirits } from './spirits'
 import { plantingMaterials, terrainMaterials } from './landscape'
-import { district, extent, inArea, isBlocked, stages, type Area, type Point } from './district'
+import { buildingPassages, district, extent, inArea, isBlocked, stages, type Area, type Point } from './district'
 
 type Vertex = readonly [number, number, number]
 type Batch = { vertices: number[]; uv: number[]; colors: number[] }
@@ -77,6 +78,10 @@ export function buildWorld() {
   })
   const rail = standard('#625e60')
   const iron = standard('#535a65')
+  const underpassWalls = standard('#777a70', terrain.road.map ?? undefined)
+  const underpassCeiling = standard('#64645d', terrain.road.map ?? undefined)
+  underpassCeiling.emissive.set('#89816e')
+  underpassCeiling.emissiveIntensity=.20
   const concrete = standard('#a49da0')
   const wood = standard('#7b5646')
   const shelterGlass = standard('#748d9f')
@@ -200,7 +205,11 @@ export function buildWorld() {
     [x0 - 120, z1 + 120], [x0 - 120, z0 - 120]]], -.02)
   const lawnKinds = new Set(['grass', 'park', 'wood'])
   const routeRoad = district.lines.filter(line => line.name === 'улица Сикейроса')
-  const clearways = [...crossings, ...district.lines.filter(line => line.kind === 'road' ||
+  const groundPassageRoutes = [...cornerWalkways,...[...buildingPassages.values()].flat()
+    .filter(passage=>!cornerWalkways.some(route=>route.includes(passage.from)))
+    .map(passage=>passage.access??[passage.from,passage.to])]
+  const clearways = [...groundPassageRoutes.map(points=>({points,kind:'footway',width:undefined})),
+    ...crossings, ...district.lines.filter(line => line.kind === 'road' ||
     line.kind === 'footway' || line.kind === 'path' || line.kind === 'track' || line.kind === 'tram')]
 
   function beside(x: number, z: number, points: readonly Point[], radius: number) {
@@ -355,6 +364,39 @@ export function buildWorld() {
     const stories = support ? 1 : levels
     const storyHeight = (height - floor) / stories
     patch(roof, building.rings, height)
+    const passageways=buildingPassages.get(building.id)??[]
+    const plan = passageways.length ? polygon(building.rings) : undefined
+    const roofCorners=plan?.getAttribute('position')
+    const roofFaces=plan?.getIndex()
+    for (const passage of passageways) {
+      const cap=passage.height
+      const half=passage.width/2
+      const face = (a: Point,b: Point, base: number, top: number, material: T.Material) =>
+        quad(material,[[a[0],base,a[1]],[b[0],base,b[1]],[b[0],top,b[1]],[a[0],top,a[1]]],
+          Math.hypot(b[0]-a[0],b[1]-a[1])/2,(top-base)/2)
+      for (const side of [-half,half]) {
+        const a=throughPoint(passage,0,side), b=throughPoint(passage,1,side)
+        for (const [lo,hi] of crossingIntervals(a,b,building.rings,inArea)) {
+          face(atFraction(a,b,lo),atFraction(a,b,hi),.22,cap,underpassWalls)
+          face(atFraction(a,b,lo),atFraction(a,b,hi),.032,.22,concrete)
+        }
+      }
+      const tag=art.lyrics((seed+Math.floor(passage.from[0]*2))>>>0)
+      const [left,right]=[passage.inside[1]*.70+passage.inside[0]*.30,
+        passage.inside[1]*.36+passage.inside[0]*.64].map(t=>throughPoint(passage,t,half-.012))
+      quad(tag.material,[[left[0],.65,left[1]],[right[0],.65,right[1]],
+        [right[0],1.53,right[1]],[left[0],1.53,left[1]]],tag.w,tag.h,tag.u,tag.v)
+      if (roofCorners && roofFaces) for (let j=0;j<roofFaces.count;j+=3) {
+        const tri:Point[]=[j,j+1,j+2].map(k=>roofFaces.getX(k)).map(k=>[roofCorners.getX(k),roofCorners.getZ(k)])
+        const [first,...edges]=clipPassageFace(passage,tri).map(([x,z]):Vertex=>[x,cap,z])
+        for (let k=1;k<edges.length;k++) quad(underpassCeiling,[first,edges[k-1],edges[k],edges[k]])
+      }
+      const [x,z]=throughPoint(passage,(passage.inside[0]+passage.inside[1])/2)
+      const yaw=Math.atan2(passage.from[1]-passage.to[1],passage.to[0]-passage.from[0])
+      box(iron,x,cap-.045,z,.61,.09,.27,yaw)
+      box(paper,x,cap-.095,z,.43,.014,.15,yaw)
+    }
+    plan?.dispose()
     for (const ring of building.rings) {
       for (let i = 1; i < ring.length; i++) {
         const [x, z] = ring[i - 1], [tx, tz] = ring[i]
@@ -365,7 +407,9 @@ export function buildWorld() {
         const nx = (z - tz) / length, nz = (tx - x) / length
         const mx = (x + tx) / 2, mz = (z + tz) / 2
         const outward = inArea([mx + nx * .4, mz + nz * .4], building.rings) ? -1 : 1
-        const reconstructed = ring === building.rings[0] &&
+        const openings=wallOpenings([x,z],[tx,tz],passageways)
+        const wall=partitionWall(openings)
+        const reconstructed = openings.length===0 && ring === building.rings[0] &&
           loggias(building.id, [x, z], [tx, tz], nx * outward, nz * outward, levels, height, seed + i * 23)
         const phase = (seed + i * 17) % 4
         const ink = (seed ^ Math.imul(i, 13477)) >>> 0
@@ -388,7 +432,7 @@ export function buildWorld() {
             const upperLeft: Vertex = [left[0], top, left[2]]
             quad(mat, [left, right, upperRight, upperLeft], w, h, u, v)
           }
-          if (curated || apt && ink % (frontage ? 13 : 33) === 0) {
+          if (!openings.length && (curated || apt && ink % (frontage ? 13 : 33) === 0)) {
             const design = curated?.[2] ?? (ink >>> 6) % 6
             const cells = design === 5 || length / units > 3.75 ? 1 : Math.min(units, 2)
             const aim = curated?.[1] ?? (.18 + ((ink >>> 11) % 60) / 100)
@@ -404,7 +448,7 @@ export function buildWorld() {
               }
             }
           }
-          if (layout !== 'metro') {
+          if (!openings.length && layout !== 'metro') {
             if (reconstructed || curated || !apt) {
               const count = Math.max(1,Math.floor(length/11))
               for (let j=0;j<count;j++) {
@@ -430,7 +474,7 @@ export function buildWorld() {
               }
             }
           }
-          if (apt && (curated || ink % 11 < 2)) {
+          if (!openings.length && apt && (curated || ink % 11 < 2)) {
             const tag = art.tag((ink >>> 12) % 6)
             const a = length * (curated && curated[1] > .40 ? .12 : .66)
             decal(tag.material, a, Math.min(length - .15, a + 1.33), floor + .12, floor + .78, reconstructed ? .347 : .019, tag.u, tag.v, tag.w, tag.h)
@@ -442,7 +486,7 @@ export function buildWorld() {
           const top = bottom + storyHeight
           // The top row of the atlas contains entrances and plinths.
           const row = level === 0 ? 3 : ((seed >>> 4) + level * 11 + i) % 3
-          if (frontage && window && level > 0 && length > 2.8) {
+          if (frontage && window && level > 0 && length > 2.8 && (!openings.length || bottom>=2.67)) {
             const jambDepth = .13
             const pos = (u: number, v: number, depth = 0): Vertex => [
               T.MathUtils.lerp(x, tx, u / units) - nx * depth * outward,
@@ -476,10 +520,16 @@ export function buildWorld() {
           } else {
             const panel = (first: number, right: number, surface = material, u = phase + first, v = row) => {
               if (first === right) return
-              const ax = T.MathUtils.lerp(x, tx, first / units), az = T.MathUtils.lerp(z, tz, first / units)
-              const bx = T.MathUtils.lerp(x, tx, right / units), bz = T.MathUtils.lerp(z, tz, right / units)
-              quad(surface, [[ax, bottom, az], [bx, bottom, bz], [bx, top, bz], [ax, top, az]],
-                right - first, 1, u, v, tint(level, stories, first, i))
+              for (const slice of wall) {
+                const left=Math.max(first,slice.start*units), rightEdge=Math.min(right,slice.end*units)
+                const base=slice.open?Math.max(bottom,passageways[0]?.height??bottom):bottom
+                if (rightEdge-left<1e-5 || top-base<1e-5) continue
+                const ax=T.MathUtils.lerp(x,tx,left/units), az=T.MathUtils.lerp(z,tz,left/units)
+                const bx=T.MathUtils.lerp(x,tx,rightEdge/units), bz=T.MathUtils.lerp(z,tz,rightEdge/units)
+                const rise=(base-bottom)/storyHeight
+                quad(surface,[[ax,base,az],[bx,base,bz],[bx,top,bz],[ax,top,az]],
+                  rightEdge-left,1-rise,u+left-first,v+rise,tint(level,stories,first,i))
+              }
             }
             if (level === 0 && (painted || musicPanels.length)) {
               let from=0
@@ -561,6 +611,26 @@ export function buildWorld() {
         kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, .030, 'all')
     } else if (kind === 'tree_row') {
       for (const [index, [x, z]] of points.entries()) tree(x, z, 6.2 + index % 5, buildingSeed(line.id) + index * 8191)
+    }
+  }
+  for (const route of groundPassageRoutes) {
+    const points=route.filter((point,i)=>!i || Math.hypot(point[0]-route[i-1][0],point[1]-route[i-1][1])>.06)
+    const normals=points.slice(1).map((b,i)=>{
+      const x=b[0]-points[i][0],z=b[1]-points[i][1],length=Math.hypot(x,z)
+      return [-z/length,x/length] as Point
+    })
+    const verge=points.map(([x,z],i)=>{
+      const before=normals[Math.max(0,i-1)], after=normals[Math.min(i,normals.length-1)]
+      const scale=1.825/Math.max(.92,1+before[0]*after[0]+before[1]*after[1])
+      const nx=(before[0]+after[0])*scale,nz=(before[1]+after[1])*scale
+      return [[x+nx,z+nz],[x-nx,z-nz]] as const
+    })
+    for (let i=1;i<points.length;i++) {
+      const [a,d]=verge[i-1],[b,c]=verge[i]
+      for (const polygon of outsideRoads([a,b,c,d])) {
+        const [first,...edge]=polygon.map(([x,z]):Vertex=>[x,.034,z])
+        for (let j=1;j<edge.length;j++) quad(walk,[first,edge[j-1],edge[j],edge[j]])
+      }
     }
   }
   for (const { line, stripes } of zebraMarkings) {

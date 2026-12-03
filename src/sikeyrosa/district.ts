@@ -1,4 +1,5 @@
 import snapshot from './osm.json'
+import { groundPassages, insidePassage } from './building-passages'
 
 export type Point = readonly [number, number]
 export type Area = { id: string; kind: string; rings: Point[][]; name?: string }
@@ -37,18 +38,19 @@ export function extent(points: readonly Point[]): [number, number, number, numbe
   return [x0, z0, x1, z1]
 }
 
+export const buildingPassages = groundPassages(district.buildings,district.lines,inArea)
+
 const blockers = [...district.buildings.filter(b => b.kind !== 'roof' && b.kind !== 'canopy'),
   ...district.areas.filter(a => a.kind === 'water')]
-  .map(item => ({ rings: item.rings, bounds: extent(item.rings[0]) }))
+  .map(item => ({ rings: item.rings, bounds: extent(item.rings[0]), passages: buildingPassages.get(item.id) ?? [] }))
 
-export function isBlocked(x: number, z: number) {
+export function isBlocked(x: number, z: number, y = 0, radius = .29) {
   const [left, north, right, south] = district.bounds
   if (x < left || x > right || z < north || z > south) return true
-  const radius = .29
-  return blockers.some(({ rings, bounds: [x0, z0, x1, z1] }) =>
+  return blockers.some(({ rings, passages, bounds: [x0, z0, x1, z1] }) =>
     x >= x0 - radius && x <= x1 + radius && z >= z0 - radius && z <= z1 + radius &&
-    ([[x + radius, z], [x - radius, z], [x, z + radius], [x, z - radius]] as Point[])
-      .some(point => inArea(point, rings)))
+    ([[x,z],[x + radius, z], [x - radius, z], [x, z + radius], [x, z - radius]] as Point[])
+      .some(point => inArea(point, rings) && !passages.some(p => y + (radius >= .25 ? 1.18 : 0) < p.height && insidePassage(p,point))))
 }
 
 export type Stage = {

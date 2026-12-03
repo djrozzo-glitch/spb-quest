@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import * as T from 'three'
+import { raveArtwork } from './rave-art'
 import { canvasTexture, randomSeed } from '../facade'
 import muralsUrl from './assets/courtyard-murals.webp?inline'
 
@@ -12,110 +13,6 @@ const tags = [
   'M14 58 Q42 28 70 41 Q78 55 38 70 Q20 75 29 92 Q53 107 84 80 M83 90 L109 34 M112 23 L125 15 M117 86 L143 39 L142 77 L173 33 L172 80 Q188 51 216 42 M190 83 Q189 56 220 49 M28 108 L221 101',
 ]
 const inks = ['#493f68', '#a65335', '#24414b', '#a44464', '#47564b', '#333d43']
-
-const musicTags = [
-  ['LINKIN PARK', 'I tried so hard'],
-  ['LIMP BIZKIT', 'Keep rollin’'],
-  ['KORN', 'Here to stay'],
-  ['SYSTEM OF A DOWN', 'Wake up'],
-  ['RAMMSTEIN', 'Ich will'],
-  ['THE PRODIGY', 'Omen'],
-  ['GORILLAZ', 'Feel good'],
-  ['THE WHITE STRIPES', 'Seven Nation Army'],
-  ['GREEN DAY', 'American Idiot'],
-  ['THE KILLERS', 'Somebody told me'],
-  ['EVANESCENCE', 'Bring me to life'],
-  ['MUSE', 'Time is running out'],
-  ['PLACEBO', 'Every you every me'],
-  ['DEFTONES', 'Change'],
-  ['BLINK-182', 'All the small things'],
-  ['MY CHEMICAL ROMANCE', 'I’m not okay'],
-  ['ЗЕМФИРА', 'Искала'],
-  ['МУМИЙ ТРОЛЛЬ', 'Невеста?'],
-  ['СПЛИН', 'Моё сердце'],
-  ['БИ-2', 'Полковнику никто не пишет'],
-  ['t.A.T.u.', 'Я сошла с ума'],
-  ['ДЕЛЬФИН', 'Весна'],
-  ['АГАТА КРИСТИ', 'Секрет'],
-  ['THE OFFSPRING', 'Want you bad'],
-]
-const sprays = [
-  ['#ce7950','#382c42','#e2b190'], ['#98b698','#263f3e','#d1ddad'], ['#b2a1c9','#45374b','#d9c7d4'],
-  ['#d7c474','#483f39','#efe0ac'], ['#9bbabf','#2b3c52','#d8e2d4'], ['#c97e92','#583442','#eec7aa'],
-]
-
-function musicAtlas() {
-  const width = 384, height = 206
-  return canvasTexture(width*6,height*4,ctx => {
-    const grit = randomSeed(79831)
-    for (const [index,[artist,hook]] of musicTags.entries()) {
-      ctx.save()
-      ctx.translate(index%6*width,Math.floor(index/6)*height)
-      const [color, edge, light] = sprays[index % sprays.length]
-      ctx.translate(width/2,104)
-      ctx.rotate(((index*47)%15-8)*.010)
-      ctx.globalAlpha=.44
-      const burst=ctx.createRadialGradient(-12,-19,8,-12,-19,169)
-      burst.addColorStop(0,edge)
-      burst.addColorStop(.70,edge+'75')
-      burst.addColorStop(1,edge+'00')
-      ctx.fillStyle=burst
-      ctx.fillRect(-174,-77,348,143)
-      ctx.globalAlpha=1
-      ctx.font = `italic 900 ${artist.length>13?47:66}px ${index%3===0?'Impact':index%3===1?'Arial Black':'Arial'}, sans-serif`
-      ctx.textAlign='center'
-      ctx.textBaseline='middle'
-      ctx.lineJoin='round'
-      const letters = Array.from(artist, char=>({char,width:ctx.measureText(char).width}))
-      const span = letters.reduce((total,letter)=>total+letter.width,0)
-      let pen=-span/2
-      ctx.save()
-      ctx.scale(Math.min(1,334/span),1)
-      for (const [letter,{char,width}] of letters.entries()) {
-        ctx.save()
-        ctx.translate(pen+width*.50,-25+Math.sin(index*.75+letter*1.93)*4.9)
-        ctx.rotate(Math.sin(index*1.1+letter*1.87)*.114)
-        ctx.strokeStyle=edge
-        ctx.lineWidth=7.6
-        ctx.strokeText(char,1,2)
-        ctx.fillStyle=color
-        ctx.fillText(char,0,0)
-        ctx.strokeStyle=light
-        ctx.lineWidth=1.1
-        ctx.strokeText(char,0,-1)
-        ctx.restore()
-        pen+=width
-      }
-      ctx.restore()
-      ctx.font = `italic 800 ${hook.length>21?29:38}px Arial, sans-serif`
-      ctx.lineWidth=5
-      ctx.strokeStyle=edge
-      ctx.strokeText(hook,1,39,324)
-      ctx.fillStyle=light
-      ctx.fillText(hook,0,38,324)
-      ctx.strokeStyle=color
-      ctx.lineWidth=3.5
-      ctx.beginPath(); ctx.moveTo(-145,62); ctx.quadraticCurveTo(-26,73,137,56); ctx.stroke()
-      for (let i=0;i<42;i++) {
-        const x=grit()*349-174, y=grit()*117-56
-        ctx.fillStyle=i%3?color:edge
-        ctx.globalAlpha=.16+grit()*.32
-        ctx.fillRect(x,y,1+grit()*3.2,1+grit()*2.2)
-      }
-      for (let i=0;i<4;i++) {
-        const x=grit()*220-110
-        ctx.fillStyle=color
-        ctx.fillRect(x,-5,1.3,4+grit()*15)
-      }
-      ctx.restore()
-    }
-    ctx.globalCompositeOperation='destination-out'
-    for (let i=0;i<27000;i++) {
-      ctx.fillStyle=grit()>.88?'#000a':'#0003'
-      ctx.fillRect(grit()*width*6,grit()*height*4,.7+grit()*2.6,.6+grit()*1.7)
-    }
-  })
-}
 
 const swatch = (index: number) => ({ u: (index % 3 + .008) / 3, v: (1 - Math.floor(index / 3) + .008) / 2, w: .984 / 3, h: .984 / 2 })
 
@@ -176,11 +73,16 @@ export function wallArt() {
   }
   const murals = artMaterial(muralMap, 'Courtyard mural paint')
   const handstyles = artMaterial(tagMap, 'Handstyle and marker tags')
-  const music = artMaterial(musicAtlas(), 'MTV-era artist tags')
+  const rave = raveArtwork()
+  const logos = artMaterial(rave.logo, 'Rave flyer wordmarks')
+  const lyrics = artMaterial(rave.handwriting, 'Paint pen song fragments')
   return {
+    logo(index: number) { return { material: logos, ...rave.artistCell(index) } },
+    lyrics(index: number) { return { material: lyrics, ...rave.fragmentCell(index) } },
     music(index: number) {
-      index = index % musicTags.length
-      return { material: music, u:(index%6+.008)/6, v:(3-Math.floor(index/6)+.008)/4, w:.984/6, h:.984/4 }
+      return (index % 7 === 0 || index % 7 === 2)
+        ? { material: lyrics, ...rave.fragmentCell(index) }
+        : { material: logos, ...rave.artistCell(index) }
     },
     mural(index: number) { return { material: murals, ...swatch(index % 6) } },
     tag(index: number) { return { material: handstyles, ...swatch(index % 6) } },

@@ -159,7 +159,7 @@ export function addPassages(scene: T.Scene, blocked: Blocked, art: ReturnType<ty
         strip.updateMatrix()
         moulding.setMatrixAt(segments++, strip.matrix)
       }
-      const tag = art.music(index * 5 + (direction === 1 ? 2 : 9))
+      const tag = direction === 1 ? art.logo(index*5+2) : art.lyrics(index*3+9)
       const face = plaqueGeometry.clone()
       const decalUV = face.getAttribute('uv')
       for (let k=0;k<decalUV.count;k++) decalUV.setXY(k,tag.u+tag.w*decalUV.getX(k),tag.v+tag.h*decalUV.getY(k))

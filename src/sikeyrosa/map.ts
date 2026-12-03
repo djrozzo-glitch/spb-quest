@@ -1,4 +1,5 @@
-import { district, extent, stages, type Point } from './district'
+import { buildingPassages, district, extent, stages, type Point } from './district'
+import { cornerWalkways } from './building-passages'
 import type { YardFind } from './yard-props'
 import { zebraMarkings } from './street-layout'
 import { barriers } from './street-collision'
@@ -81,6 +82,12 @@ function makeAtlas() {
     ctx.strokeStyle = '#677873'
     ctx.lineWidth = .85
     ctx.stroke()
+  }
+  ctx.strokeStyle='#b1ada0'
+  ctx.lineWidth=2.1
+  for (const route of cornerWalkways) path(ctx,route)
+  for (const passages of buildingPassages.values()) {
+    for (const passage of passages) path(ctx,passage.access??[passage.from,passage.to])
   }
   for (const car of parkedCars) {
     const { profile, width } = carShapes[car.type]
