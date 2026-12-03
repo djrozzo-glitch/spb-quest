@@ -2,11 +2,12 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture, randomSeed } from '../facade'
 import { buildingSeed, facadeLayout, facadeMaterials, upperWindow } from './facade-materials'
-import { createStreetCollision } from './street-collision'
+import { barriers, createStreetCollision } from './street-collision'
+import { addCourtyards, playgroundMaterials } from './courtyard-playgrounds'
 import { addTransit } from './transit'
 import { drawFences } from './wrought-fences'
 import { loggiaFacades } from './loggia-facades'
-import { crossings, schoolWestCrossing, zebraClearance, zebraMarkings, zebraWidth } from './street-layout'
+import { crossings, crossingWalkway, isMainRoad, outsideRoads, zebraClearance, zebraMarkings, zebraWidth } from './street-layout'
 import { districtSky, type SkateSky } from './sky'
 import { addPassages } from './passages'
 import { wallArt } from './wall-art'
@@ -63,6 +64,9 @@ export function buildWorld() {
 
   const terrain = terrainMaterials()
   const planting = plantingMaterials()
+  const courtyard = playgroundMaterials()
+  terrain.metres.set(courtyard.sand, 2.7)
+  courtyard.rubber.forEach(material => terrain.metres.set(material, 1.8))
   const asphalt = terrain.road
   const walk = terrain.path
   const serviceRoad = terrain.sideRoad
@@ -133,18 +137,28 @@ export function buildWorld() {
     matrices.push(new T.Matrix4().compose(new T.Vector3(x, y, z), quaternion, new T.Vector3(sx, sy, sz)))
   }
 
-  const box = (mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) =>
-    instance(mat, boxGeometry, x, y, z, w, h, d, yaw)
+  const box = (mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0, lean = 0) =>
+    instance(mat, boxGeometry, x, y, z, w, h, d, yaw, lean)
 
-  function strip(points: readonly Point[], material: T.Material, width: number, y: number, offset = 0) {
+  function strip(points: readonly Point[], material: T.Material, width: number, y: number, trim?: 'all' | 'main', offset = 0) {
     for (let i = 1; i < points.length; i++) {
       const [x, z] = points[i - 1], [tx, tz] = points[i]
       const dx = tx - x, dz = tz - z, length = Math.hypot(dx, dz)
       if (length < .04) continue
       const ox = -dz / length, oz = dx / length
-      const left = offset + width / 2, right = offset - width / 2
-      quad(material, [[x + ox * left, y, z + oz * left], [tx + ox * left, y, tz + oz * left],
-        [tx + ox * right, y, tz + oz * right], [x + ox * right, y, z + oz * right]])
+      const half = width / 2
+      const left = offset + half, right = offset - half
+      const footprint: Point[] = [[x + ox * left,z + oz * left], [tx + ox * left,tz + oz * left],
+        [tx + ox * right,tz + oz * right], [x + ox * right,z + oz * right]]
+      if (!trim) {
+        const [a,b,c,d] = footprint.map(([px,pz]): Vertex => [px,y,pz])
+        quad(material, [a,b,c,d])
+        continue
+      }
+      for (const outside of outsideRoads(footprint, trim === 'main')) {
+        const [first, ...edge] = outside.map(([px,pz]): Vertex => [px,y,pz])
+        for (let j = 1; j < edge.length; j++) quad(material, [first,edge[j-1],edge[j],edge[j]])
+      }
     }
   }
 
@@ -238,8 +252,8 @@ export function buildWorld() {
     wood: [terrain.forestFloor, .003],
     parking: [serviceRoad, .018],
     water: [water, .005],
-    playground: [standard('#a88778'), .021],
-    fitness_station: [standard('#9c8074'), .022],
+    playground: [terrain.park, .006],
+    fitness_station: [terrain.park, .007],
     pitch: [standard('#617c66'), .024],
     track: [standard('#8e6d65'), .012],
     plaza: [terrain.paving, .025],
@@ -278,12 +292,7 @@ export function buildWorld() {
         }
       }
     }
-    if ((area.kind === 'playground' || area.kind === 'fitness_station') && inArea([cx, cz], area.rings)) {
-      for (const side of [-1, 1]) box(iron, cx + side * 1.55, 1.12, cz, .09, 2.24, .10)
-      box(iron, cx, 2.24, cz, 3.18, .085, .10)
-      box(wood, cx, .71, cz, .95, .10, .39)
-      for (const side of [-1, 1]) box(iron, cx + side * .34, 1.49, cz, .032, 1.48, .031)
-    }
+
   }
   district.areas.forEach(areaDetails)
   for (const [i, [x, z]] of ([[884, -57], [889.5, -55], [894.8, -61], [881, -62], [898, -58]] as Point[]).entries()) {
@@ -300,6 +309,23 @@ export function buildWorld() {
   const { finishFacade } = facadeMaterials()
   const loggias = loggiaFacades(box)
   const art = wallArt()
+  for (const [i, barrier] of barriers.entries()) {
+    if (barrier.kind !== 'wall' || barrier.height < .68) continue
+    const [x,z] = barrier.a, [tx,tz] = barrier.b
+    const length = Math.hypot(tx-x,tz-z)
+    if (length < 2.45) continue
+    const dx=(tx-x)/length,dz=(tz-z)/length
+    const panels=Math.max(1,Math.floor(length/5.05))
+    for (let panel=0; panel<panels; panel++) for (const side of [-1,1]) {
+      const centre=(panel+.5)*length/panels, half=Math.min(length/panels*.42,2.1)*side
+      const lift=side*(barrier.thickness/2+.011)
+      const left: Vertex=[x+dx*(centre-half)-dz*lift,.08,z+dz*(centre-half)+dx*lift]
+      const right: Vertex=[x+dx*(centre+half)-dz*lift,.08,z+dz*(centre+half)+dx*lift]
+      const top=Math.min(barrier.height-.07,1.45)
+      const ink=art.music(i*7+panel*13+(side===1?9:0))
+      quad(ink.material,[left,right,[right[0],top,right[2]],[left[0],top,left[2]]],ink.w,ink.h,ink.u,ink.v)
+    }
+  }
   const highlightedWalls: Record<string, readonly [face: number, along: number, design: number][]> = {
     'relation/5464969': [[4, .77, 0], [5, .32, 1]],
     'way/23375681': [[17, .50, 2], [15, .55, 3]],
@@ -345,6 +371,7 @@ export function buildWorld() {
         const ink = (seed ^ Math.imul(i, 13477)) >>> 0
         const curated = highlightedWalls[building.id]?.find(([face]) => face === i)
         let painted: { first: number; last: number } | undefined
+        const musicPanels: { first: number; last: number }[] = []
         if (!support && ring === building.rings[0] && length > 4.7) {
           const apt = layout !== 'metro' && layout !== 'shop'
           const normalX = nx * outward, normalZ = nz * outward
@@ -374,6 +401,32 @@ export function buildWorld() {
               const { material: mural, u, v, w, h } = art.mural(design)
               if (!reconstructed || curated) {
                 decal(mural, center - width / 2, center + width / 2, low, high, reconstructed ? .344 : .013, u, v, w, h)
+              }
+            }
+          }
+          if (layout !== 'metro') {
+            if (reconstructed || curated || !apt) {
+              const count = Math.max(1,Math.floor(length/11))
+              for (let j=0;j<count;j++) {
+                const mid=(j+.5)*length/count
+                const half=Math.min(2.02,length/count*.40)
+                const song=art.music(ink+j*17)
+                decal(song.material,mid-half,mid+half,floor+.12,floor+(reconstructed?.88:.81),
+                  reconstructed?.347:.020,song.u,song.v,song.w,song.h)
+              }
+            } else {
+              const count = Math.max(1,Math.floor(length/13))
+              for (let j=0;j<count;j++) {
+                const cells = length/units<2.64 && units>1 ? 2 : 1
+                const first = Math.max(0,Math.min(units-cells,Math.floor((j+.35+(ink%5)/16)*units/count)))
+                const last = first+cells
+                if (painted && last>painted.first && first<painted.last) continue
+                const mid=(first+last)*.5*length/units
+                const half=Math.min(2.55,(last-first)*length/units*.47)
+                const song=art.music(ink+j*17)
+                decal(song.material,mid-half,mid+half,floor+.23,Math.min(floor+storyHeight*.78,2.18),.018,
+                  song.u,song.v,song.w,song.h)
+                musicPanels.push({first,last})
               }
             }
           }
@@ -428,10 +481,15 @@ export function buildWorld() {
               quad(surface, [[ax, bottom, az], [bx, bottom, bz], [bx, top, bz], [ax, top, az]],
                 right - first, 1, u, v, tint(level, stories, first, i))
             }
-            if (level === 0 && painted) {
-              panel(0, painted.first)
-              panel(painted.first, painted.last, paintedBay(), 0, 0)
-              panel(painted.last, units)
+            if (level === 0 && (painted || musicPanels.length)) {
+              let from=0
+              const blank = (painted ? [...musicPanels, painted] : musicPanels).sort((a,b)=>a.first-b.first)
+              for (const range of blank) {
+                panel(from,range.first)
+                panel(range.first,range.last,paintedBay(),0,0)
+                from=range.last
+              }
+              panel(from,units)
             } else {
               const band = level === 0 || stories === 1 ? units : Math.max(2, Math.ceil(units / 6))
               for (let first = 0; first < units; first += band) panel(first, Math.min(first + band, units))
@@ -469,11 +527,12 @@ export function buildWorld() {
     }
   }
 
-  const sidewalkKinds = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'track', 'crossing'])
+  const sidewalkKinds = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'track'])
   for (const line of district.lines) {
     const { points, kind, width = 4.4 } = line
     if (kind === 'road') {
-      strip(points, width < 4.5 && line.name !== 'улица Сикейроса' ? serviceRoad : asphalt, width, .052)
+      if (isMainRoad(line)) strip(points, asphalt, width, .055)
+      else strip(points, serviceRoad, width, .045, 'main')
       if (line.name !== 'улица Сикейроса') continue
       for (let i = 1; i < points.length; i++) {
         const [x, z] = points[i - 1], [tx, tz] = points[i]
@@ -496,15 +555,25 @@ export function buildWorld() {
         }
       }
     } else if (kind === 'tram') {
-      for (const side of [-.75, .75]) strip(points, rail, .095, .067, side)
+      for (const side of [-.75, .75]) strip(points, rail, .095, .067, undefined, side)
     } else if (sidewalkKinds.has(kind)) {
       strip(points, kind === 'pedestrian' || kind === 'steps' ? terrain.paving : walk,
-        kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, .030)
+        kind === 'pedestrian' ? 4.0 : kind === 'path' ? 1.22 : 1.78, .030, 'all')
     } else if (kind === 'tree_row') {
       for (const [index, [x, z]] of points.entries()) tree(x, z, 6.2 + index % 5, buildingSeed(line.id) + index * 8191)
     }
   }
-  strip(schoolWestCrossing.points, walk, 2.05, .031)
+  for (const { line, stripes } of zebraMarkings) {
+    strip(crossingWalkway(line), walk, 1.92, .031, 'all')
+    if (stripes.length < 2) continue
+    for (const [first, second, end] of [[stripes[0], stripes[1], line.points[0]],
+      [stripes.at(-1)!, stripes.at(-2)!, line.points.at(-1)!]] as const) {
+      const [x,z] = first.at
+      const dx = x-second.at[0], dz = z-second.at[1], length = Math.hypot(dx,dz)
+      const reach = Math.min(1.95, Math.max(.9, Math.hypot(end[0]-x,end[1]-z)))
+      if (length > .1) strip([first.at, [x+dx/length*reach,z+dz/length*reach]], terrain.paving, zebraWidth, .034, 'all')
+    }
+  }
   for (const { stripes } of zebraMarkings) for (const { at: [x,z], yaw } of stripes) {
     const dx = Math.cos(yaw), dz = -Math.sin(yaw)
     const len = .235, half = zebraWidth / 2, y = .074
@@ -591,6 +660,9 @@ export function buildWorld() {
       const ink = magazines[(slot * 7 + shelf * 4) % magazines.length]
       box(ink, x - 1.12 + slot * .25, 1.07 + shelf * .40, z + .96, .17, .22, .012)
     }
+    const ink = art.music(Math.abs(Math.round(x)) + 7)
+    quad(ink.material,[[x+1.26,.42,z-.933],[x-1.26,.42,z-.933],
+      [x-1.26,1.67,z-.933],[x+1.26,1.67,z-.933]],ink.w,ink.h,ink.u,ink.v)
     const sign = new T.Mesh(crownGeometry, new T.MeshBasicMaterial({ map: labelTexture(title, '#fff3d7', color) }))
     sign.position.set(x, 2.21, z + .95)
     sign.scale.set(2.75, .33, 1)
@@ -601,7 +673,7 @@ export function buildWorld() {
 
   addVehicles(scene)
   const updateSignals = addTransit(scene, collision)
-  addPassages(scene, collision.blocked)
+  addPassages(scene, collision.blocked, art)
 
   for (const [index, stage] of stages.entries()) {
     const [x, z] = stage.at
@@ -625,6 +697,9 @@ export function buildWorld() {
     scene.add(group)
     markers.push(group)
   }
+  addCourtyards(box, patch, collision, courtyard,
+    (a,b) => strip([a,b], walk, 1.1, .018, 'all'),
+    ([x,z],seed) => tree(x,z,.89+(seed%7)*.055,seed,true))
   const yardProps = addYardProps(scene, collision)
 
   for (const [material, batch] of batches) {

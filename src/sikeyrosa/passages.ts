@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { canvasTexture, randomSeed } from '../facade'
 import { district, type Point } from './district'
+import type { wallArt } from './wall-art'
 import type { Blocked } from './street-collision'
 
 type Passage = {
@@ -62,7 +63,7 @@ function portalMaterial(base: string, mortar: string, type: number) {
   return new T.MeshStandardMaterial({ map, color: '#e5ddd3', roughness: .93, side: T.DoubleSide })
 }
 
-export function addPassages(scene: T.Scene, blocked: Blocked) {
+export function addPassages(scene: T.Scene, blocked: Blocked, art: ReturnType<typeof wallArt>) {
   const surfaces = [
     portalMaterial('#925e4d', '#a28f79', 0),
     portalMaterial('#849c93', '#60706b', 1),
@@ -85,7 +86,7 @@ export function addPassages(scene: T.Scene, blocked: Blocked) {
   })
   const plaqueGeometry = new T.PlaneGeometry(1, 1)
   const box = new T.BoxGeometry(1, 1, 1)
-  for (const site of passageSites) {
+  for (const [index, site] of passageSites.entries()) {
     const frame = pathFrame(site)
     if (!frame) continue
     const { x, z, tx, tz } = frame
@@ -158,6 +159,15 @@ export function addPassages(scene: T.Scene, blocked: Blocked) {
         strip.updateMatrix()
         moulding.setMatrixAt(segments++, strip.matrix)
       }
+      const tag = art.music(index * 5 + (direction === 1 ? 2 : 9))
+      const face = plaqueGeometry.clone()
+      const decalUV = face.getAttribute('uv')
+      for (let k=0;k<decalUV.count;k++) decalUV.setXY(k,tag.u+tag.w*decalUV.getX(k),tag.v+tag.h*decalUV.getY(k))
+      const graffiti = new T.Mesh(face,tag.material)
+      graffiti.scale.set(Math.min(3.2,(right-left)*.31),.71,1)
+      graffiti.position.set((right-left)*.27,cap-.48,side)
+      graffiti.rotation.y = direction === -1 ? Math.PI : 0
+      entry.add(graffiti)
       const badge = new T.Mesh(plaqueGeometry, sign)
       badge.scale.set(2.42, .454, 1)
       badge.position.set(0, cap - .51, side + direction * .077)

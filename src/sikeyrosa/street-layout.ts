@@ -1,4 +1,4 @@
-import { district, type Line, type MapPoint, type Point } from './district'
+import { district, isBlocked, type Line, type MapPoint, type Point } from './district'
 import type { Blocked } from './street-collision'
 
 export const zebraWidth = 3.25
@@ -20,8 +20,8 @@ function segments(points: readonly Point[]): Segment[] {
 const roads: Road[] = roadLines.flatMap(line =>
   segments(line.points).map(segment => ({ ...segment, line, half: (line.width ?? 4.4) / 2 })))
 const mainRoads = roads.filter(road => road.line.name || road.half >= 3)
-const paths = district.lines.filter(line => ['footway', 'path', 'pedestrian', 'steps', 'cycleway'].includes(line.kind))
-  .flatMap(line => segments(line.points))
+const footways = district.lines.filter(line => ['footway', 'path', 'pedestrian', 'steps', 'cycleway'].includes(line.kind))
+const paths = footways.flatMap(line => segments(line.points))
 
 function project([x, z]: Point, span: Segment) {
   const offset = (x - span.a[0]) * span.tx + (z - span.a[1]) * span.tz
@@ -48,6 +48,59 @@ function nearestRoad(at: Point, roadsToSearch: readonly Road[]) {
   return nearest
 }
 
+export const isMainRoad = (line: Line) => Boolean(line.name || (line.width ?? 4.4) >= 5.2)
+
+function surfaceContains([x, z]: Point, { a, tx, tz, length, half }: Road) {
+  const dx = x - a[0], dz = z - a[1]
+  const along = dx * tx + dz * tz
+  return along >= -.025 && along <= length + .025 && Math.abs(dx * -tz + dz * tx) <= half
+}
+const onAsphalt = (at: Point) => roads.some(road => surfaceContains(at, road))
+
+// Partition a convex paving strip by the four edges of each asphalt strip.
+export function outsideRoads(polygon: Point[], mainOnly = false) {
+  const xmin = Math.min(...polygon.map(p => p[0])), xmax = Math.max(...polygon.map(p => p[0]))
+  const zmin = Math.min(...polygon.map(p => p[1])), zmax = Math.max(...polygon.map(p => p[1]))
+  let pieces = [polygon]
+  for (const { a, b, tx, tz, length, half, line } of roads) {
+    if (mainOnly && !isMainRoad(line)) continue
+    if (Math.max(a[0], b[0])+half < xmin || Math.min(a[0], b[0])-half > xmax ||
+      Math.max(a[1], b[1])+half < zmin || Math.min(a[1], b[1])-half > zmax) continue
+    const distances = [
+      ([x,z]: Point) => (x-a[0])*tx+(z-a[1])*tz,
+      ([x,z]: Point) => length-(x-a[0])*tx-(z-a[1])*tz,
+      ([x,z]: Point) => half+(x-a[0])*-tz+(z-a[1])*tx,
+      ([x,z]: Point) => half-(x-a[0])*-tz-(z-a[1])*tx,
+    ]
+    pieces = pieces.flatMap(piece => {
+      if (distances.some(distance => piece.every(point => distance(point) <= .00001))) return [piece]
+      let inside = piece
+      const outside: Point[][] = []
+      for (const distance of distances) {
+        const keep: Point[] = [], cut: Point[] = []
+        for (const [index, point] of inside.entries()) {
+          const prev = inside[(index+inside.length-1)%inside.length]
+          const a = distance(prev), b = distance(point)
+          if ((a < 0) !== (b < 0)) {
+            const t = a/(a-b)
+            const contact: Point = [prev[0]+(point[0]-prev[0])*t, prev[1]+(point[1]-prev[1])*t]
+            keep.push(contact)
+            cut.push(contact)
+          }
+          if (b < 0) cut.push(point)
+          else keep.push(point)
+        }
+        if (cut.length >= 3) outside.push(cut)
+        if (keep.length < 3) break
+        inside = keep
+      }
+      return outside
+    })
+    if (!pieces.length) break
+  }
+  return pieces
+}
+
 const mappedCrossings = district.lines.filter(line => line.kind === 'crossing')
 const mappedSpans = mappedCrossings.flatMap(line => segments(line.points))
 const nodeCrossings: Line[] = district.points.flatMap(point => {
@@ -64,18 +117,52 @@ const nodeCrossings: Line[] = district.points.flatMap(point => {
 export const schoolWestCrossing: Line = {
   id: 'game/school-west', kind: 'crossing', points: [[843.6, -101.6], [844.8, -66.9]],
 }
-export const crossings = [...mappedCrossings, ...nodeCrossings, schoolWestCrossing]
+function junctionCrossings(known: Line[]) {
+  const junctions = new Map<string, { at: Point; legs: { dx: number; dz: number; road: Road }[] }>()
+  for (const road of roads) for (const end of [0,1]) {
+    const at = end ? road.b : road.a, key = at.join(',')
+    const node = junctions.get(key) ?? { at, legs: [] }
+    const dx = road.tx * (end ? -1 : 1), dz = road.tz * (end ? -1 : 1)
+    if (!node.legs.some(leg => dx*leg.dx+dz*leg.dz > .96)) node.legs.push({ dx, dz, road })
+    junctions.set(key, node)
+  }
+  const spans = known.flatMap(line => segments(line.points))
+  const generated: Line[] = []
+  for (const { at, legs } of junctions.values()) {
+    const main = legs.some(({ road }) => isMainRoad(road.line))
+    if (legs.length < 3 || (!main && legs.filter(({ road }) => road.length >= 7).length < 3)) continue
+    for (const { dx, dz, road } of legs) {
+      if (road.length < 2.8) continue
+      const setback = Math.max(...legs.filter(leg => Math.abs(leg.dx*dx+leg.dz*dz)<.82).map(leg=>leg.road.half), 2)
+      const reach = Math.min(road.length-.24, setback+2.7)
+      const x = at[0]+dx*reach, z = at[1]+dz*reach
+      if (within([x,z],spans,6.8)) continue
+      const edge = (side: number) => {
+        let last = 0
+        for (let d=0; d<18; d+=.25) {
+          if (onAsphalt([x-dz*d*side,z+dx*d*side])) last=d
+          else if (d-last>1.3) break
+        }
+        return last
+      }
+      const left = edge(-1), right = edge(1)
+      if (left < 1.15 || right < 1.15 || left+right > 28) continue
+      const points: Point[] = [[x+dz*(left+2.0),z-dx*(left+2.0)], [x-dz*(right+2.0),z+dx*(right+2.0)]]
+      if (points.some(point => isBlocked(...point))) continue
+      if (!main && !points.some(point => within(point, paths, 5.2))) continue
+      const line = { id: 'game/junction-'+generated.length, kind: 'crossing', points }
+      generated.push(line)
+      spans.push(...segments(points))
+    }
+  }
+  return generated
+}
+
+const knownCrossings = [...mappedCrossings, ...nodeCrossings, schoolWestCrossing]
+export const crossings = [...knownCrossings, ...junctionCrossings(knownCrossings)]
 const crossingSpans = crossings.map(line => ({ line, spans: segments(line.points) }))
 const zebraSegments = crossingSpans.flatMap(({ spans }) => spans)
 export const zebraClearance = (at: Point, margin = 0) => !within(at, zebraSegments, zebraWidth / 2 + margin)
-
-function onAsphalt([x, z]: Point) {
-  return roads.some(({ a, tx, tz, length, half }) => {
-    const dx = x - a[0], dz = z - a[1]
-    const along = dx * tx + dz * tz
-    return along >= -.04 && along <= length + .04 && Math.abs(dx * -tz + dz * tx) <= half - .035
-  })
-}
 
 export const zebraMarkings = crossingSpans.flatMap(({ line, spans }) => {
   const stripes: Zebra[] = []
@@ -89,6 +176,29 @@ export const zebraMarkings = crossingSpans.flatMap(({ line, spans }) => {
   }
   return stripes.length ? [{ line, stripes }] : []
 })
+
+export function crossingWalkway(line: Line): Point[] {
+  const end = (base: Point, next: Point) => {
+    const length = Math.hypot(base[0]-next[0],base[1]-next[1])
+    if (length < .1) return base
+    const ux=(base[0]-next[0])/length, uz=(base[1]-next[1])/length
+    let best = 7.5, match = base
+    for (const path of paths) {
+      const probe: Point = [base[0]+ux*3,base[1]+uz*3]
+      const { at } = project(probe,path)
+      const dx=at[0]-base[0],dz=at[1]-base[1]
+      const along=dx*ux+dz*uz, lateral=Math.abs(dx*uz-dz*ux)
+      const cost=Math.hypot(dx,dz)+lateral*1.25
+      if (along < -.35 || lateral > 2.45 || cost >= best || onAsphalt(at)) continue
+      if ([.3,.55,.8].some(t=>isBlocked(base[0]+dx*t,base[1]+dz*t))) continue
+      match=at
+      best=cost
+    }
+    return match
+  }
+  const points=line.points
+  return [end(points[0],points[1]), ...points, end(points.at(-1)!,points.at(-2)!)]
+}
 
 export function placeTrafficSignals(blocked: Blocked) {
   const placed: Anchor[] = []
