@@ -3,7 +3,7 @@ import type { RideTrick, Skate, Trick } from './skate'
 type Line = { tricks: RideTrick[]; base: number; remaining: number }
 type BankedLine = { points: number; kinds: Set<Trick>; grind: number; manual: number }
 type Challenge = {
-  id: string; spot: number; name: string; guide: string; unit: string; seconds: number
+  id: string; spot: number; name: string; guide: string; touchGuide?: string; unit: string; seconds: number
   tiers: readonly [number, number, number]; measure: (line: BankedLine) => number
 }
 const lineSeconds = 2.35
@@ -13,7 +13,8 @@ export const challenges: readonly Challenge[] = [
     seconds: 40, tiers: [450, 800, 1250], measure: line => line.kinds.size >= 3 ? line.points : 0 },
   { id: 'esenina-rail', spot: 0, name: 'По трубе', guide: 'Разгоняйся прямо и прыгни у жёлтой полосы. Засчитывается самый длинный грайнд.', unit: 'м',
     seconds: 40, tiers: [3.5, 5, 6.1], measure: line => line.grind },
-  { id: 'school-manual', spot: 1, name: 'На двух колёсах', guide: 'Разгонись, отпусти W и держи Shift. Короткие нажатия A/D помогают держать равновесие.', unit: 'м',
+  { id: 'school-manual', spot: 1, name: 'На двух колёсах', guide: 'Разгонись, отпусти W и держи Shift. Короткие нажатия A/D помогают держать равновесие.',
+    touchGuide: 'Разгонись, отпусти стик и держи «Мэнуал». Слегка отклоняй стик в стороны для равновесия.', unit: 'м',
     seconds: 45, tiers: [10, 18, 24], measure: line => line.manual },
   { id: 'school-score', spot: 1, name: 'После уроков', guide: 'Набери очки за одну чистую линию. Разные трюки повышают множитель.', unit: 'очк.',
     seconds: 45, tiers: [500, 1000, 1750], measure: line => line.points },

@@ -5,10 +5,11 @@ import { streetAudio } from './street-audio'
 import { districtMap } from './map'
 import { playTape } from './tape'
 import { buildWorld } from './world'
-import { rideHeight, skateSpots, startSkate, updateSkate, type Skate, type SkateInput } from './skate'
+import { rideHeight, skateSpots, startSkate, updateSkate, type Skate } from './skate'
 import { skateView, type SkateCamera } from './skate-view'
 import { skateSession, type challenges, type RideResult } from './skate-session'
 import { skateInterface } from './skate-interface'
+import { skateKey, skateTouch, type SkateAction } from './skate-controls'
 import { skateReplay } from './skate-replay'
 import { rideGuide, yardAlbum } from './ride-guide'
 import { skateAudio } from './skate-audio'
@@ -37,7 +38,8 @@ const rideAudio = skateAudio()
 const session = skateSession()
 const rideUI = skateInterface(session)
 const replay = skateReplay()
-const guide = rideGuide(get('skate-practice'), get('skate-practice-skip'), get('skate-practice-next'))
+const guide = rideGuide(get('skate-practice'), get('skate-practice-skip'), get('skate-practice-next'),
+  () => sceneView.focus({ preventScroll: true }))
 const witnessed = new Set<Tale>()
 const heard = new Set<Tale>()
 const cueText = get('spirit-cue')
@@ -61,7 +63,10 @@ let redrawSkate = true
 let board = startSkate()
 let spotIndex = 0
 let startMarker: Pick<Skate, 'x' | 'z' | 'yaw'> | undefined
-let pendingTrick: SkateInput['action']
+const actions: SkateAction[] = []
+function queueTrick(action: SkateAction) {
+  if (actions.length < 2) actions.push(action)
+}
 let orbit = .21
 let latestResult: RideResult | undefined
 let returnFromDesk: 'skate' | 'skate-pause' | 'skate-result' = 'skate'
@@ -82,6 +87,7 @@ let drag: { id: number; x: number; y: number } | undefined
 let elapsedWalk = 0
 let nextMap = 0
 let last = performance.now()
+const touchRide = skateTouch(get('skate-touch'), () => mode === 'skate', queueTrick)
 
 try {
   const settings = JSON.parse(localStorage.getItem('sikeyrosa-skate-settings') ?? '{}')
@@ -196,12 +202,10 @@ function screen(next: Mode) {
   redrawSkate = true
   ambience.walk(mode === 'walk')
   rideAudio.setActive(mode === 'skate')
-  held.clear()
-  drag = undefined
+  clearInput()
   for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== mode
   hud.hidden = mode !== 'walk'
   rideHud.hidden = mode !== 'skate'
-  if (mode !== 'skate') pendingTrick = undefined
   if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock()
   if (mode === 'walk') refreshObjective()
   else if (mode === 'skate') sceneView.focus({ preventScroll: true })
@@ -249,7 +253,8 @@ function resetRide(index: number, challenge?: Challenge, marker?: typeof startMa
     board.y = rideHeight(board.x, board.z)
   }
   spotIndex = index
-  pendingTrick = undefined
+  actions.length = 0
+  touchRide.reset()
   session.restartLine()
   if (challenge) session.start(challenge)
   rideUI.clear()
@@ -590,7 +595,7 @@ document.addEventListener('mousemove', event => {
   if (mode === 'walk' && hadLock) look(event.movementX, event.movementY, .0024)
 })
 sceneView.addEventListener('pointerdown', event => {
-  if ((mode !== 'walk' && mode !== 'skate') || hadLock) return
+  if ((mode !== 'walk' && mode !== 'skate') || hadLock || drag) return
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
   sceneView.setPointerCapture(event.pointerId)
 })
@@ -601,7 +606,9 @@ sceneView.addEventListener('pointermove', event => {
   drag.x = event.clientX; drag.y = event.clientY
 })
 window.addEventListener('pointerdown', () => { if (mode === 'skate') rideAudio.unlock() })
-sceneView.addEventListener('lostpointercapture', () => { drag = undefined })
+sceneView.addEventListener('lostpointercapture', event => {
+  if (drag?.id === event.pointerId) drag = undefined
+})
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-motion]')) {
   const key = button.dataset.motion!
   button.addEventListener('pointerdown', event => {
@@ -614,39 +621,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
   button.addEventListener('lostpointercapture', () => held.delete(key))
 }
 
-const rideTricks = new Map<string, NonNullable<SkateInput['action']>>([
-  ['Space', 'jump'], ['KeyQ', 'flip'], ['KeyF', 'backflip'], ['KeyX', 'spin'], ['KeyG', 'heel'], ['KeyC', 'grab'],
-])
-for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-ride]')) {
-  const key = button.dataset.ride!
-  button.addEventListener('pointerdown', event => {
-    if (mode !== 'skate') return
-    event.preventDefault()
-    const trick = rideTricks.get(key)
-    if (trick) pendingTrick = trick
-    else {
-      button.setPointerCapture(event.pointerId)
-      held.add(key)
-    }
-  })
-  button.addEventListener('lostpointercapture', () => held.delete(key))
-  button.addEventListener('pointerup', () => held.delete(key))
-}
-
 window.addEventListener('keydown', event => {
   const code = event.code
   if (mode === 'skate') {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
     if (!event.repeat) rideAudio.unlock()
     if (arrows.has(code)) {
       event.preventDefault()
       held.add(code)
       return
     }
-    const trick = rideTricks.get(code)
-    if (code === 'Space' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')) return
+    const trick = skateKey(event)
+    if (code === 'Space' && event.target instanceof HTMLButtonElement &&
+      event.target.matches(':focus-visible') && !event.target.closest('[hidden]')) return
     if (trick) {
       event.preventDefault()
-      if (!event.repeat) pendingTrick = trick
+      if (!event.repeat) queueTrick(trick)
       return
     }
     if (event.repeat) return
@@ -687,20 +677,30 @@ window.addEventListener('keydown', event => {
   if (code === 'KeyE') inspect()
 })
 window.addEventListener('keyup', event => held.delete(event.code))
-window.addEventListener('blur', () => held.clear())
+function clearInput() {
+  held.clear()
+  actions.length = 0
+  touchRide.reset()
+  const capture = drag?.id
+  drag = undefined
+  if (capture !== undefined && sceneView.hasPointerCapture(capture)) sceneView.releasePointerCapture(capture)
+}
+window.addEventListener('blur', clearInput)
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput() })
 
 function rideFrame(delta: number) {
   const wasAirborne = board.air
   const wasWallFlip = board.trick === 'Сальто от стены'
   const previousLanding = board.landed, previousCrash = board.collision
+  const steer = Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft'))
   updateSkate(board, {
     push: held.has('KeyW') || held.has('ArrowUp'),
     reverse: held.has('KeyS') || held.has('ArrowDown'),
-    manual: held.has('ShiftLeft') || held.has('ShiftRight'),
-    steer: Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft')),
-    action: pendingTrick,
+    manual: held.has('ShiftLeft') || held.has('ShiftRight') || touchRide.manual,
+    throttle: touchRide.throttle,
+    steer: steer || touchRide.steer,
+    action: actions.shift(),
   }, delta, isBlocked)
-  pendingTrick = undefined
   const crashed = board.collision !== previousCrash
   if (crashed) rideAudio.strike('crash')
   else if (board.landed !== previousLanding) rideAudio.strike('land')

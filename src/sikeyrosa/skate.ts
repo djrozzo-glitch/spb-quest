@@ -81,7 +81,7 @@ export type Skate = {
   manual: boolean; manualDistance: number; balance: number
   fall: number; collision: number; landed: number
 }
-export type SkateInput = { push: boolean; reverse: boolean; steer: number; manual?: boolean
+export type SkateInput = { push: boolean; reverse: boolean; steer: number; manual?: boolean; throttle?: number
   action?: 'jump' | 'flip' | 'heel' | 'grab' | 'backflip' | 'spin' }
 
 export function startSkate(spot = 0): Skate {
@@ -197,11 +197,13 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
     else if ((trick === 'Кикфлип' || trick === 'Хилфлип' || trick === 'Грэб') && (board.trick === 'Олли' || !board.trick)
       && board.airTime < (trick === 'Грэб' ? .52 : .23) && board.vertical > .15) board.trick = trick
   }
+  const drive = input.reverse ? -1 : input.push ? 1 : input.throttle ?? 0
+  const propulsion = Math.abs(drive)
+  const directionOfPush = Math.sign(drive)
   const steps = Math.max(1, Math.ceil(delta / .012))
   const dt = delta / steps
   for (let step = 0; step < steps; step++) {
     const rolling = !board.air && !board.rail
-    const drive = input.reverse ? -1 : input.push ? 1 : 0
     if (input.manual && rolling && !drive && board.speed > 1.55 && Math.abs(board.slope) < 1.5) {
       board.manual = true
       board.balance += (board.balance * .62 + input.steer * .88 + Math.sin(board.manualDistance * .59 + .42) * .38) * dt
@@ -216,17 +218,17 @@ export function updateSkate(board: Skate, input: SkateInput, delta: number, coll
     } else if (board.manual) endManual(board)
     const pace = Math.abs(board.speed)
     const moving = Math.sign(board.speed)
-    const braking = drive !== 0 && moving !== 0 && drive !== moving
+    const braking = drive !== 0 && moving !== 0 && directionOfPush !== moving
     const pushing = rolling && drive !== 0 && !braking
     if (pushing) {
       const acceleration = drive > 0 ? 4.7 - pace * .235 : 3.85 - pace * .51
-      board.speed = drive * Math.min(drive > 0 ? 11.8 : 3.7, pace + acceleration * dt)
+      board.speed = directionOfPush * Math.min(drive > 0 ? 11.8 : 3.7, pace + acceleration * propulsion * dt)
     } else {
-      const drag = braking ? 7.2 : board.manual ? .26 : .31 + pace * .068
+      const drag = braking ? 7.2 * (.32 + .68 * propulsion) : board.manual ? .26 : .31 + pace * .068
       board.speed = moving * Math.max(0, pace - drag * dt)
     }
     board.steer += (input.steer - board.steer) * Math.min(1, dt * 12)
-    board.push += ((pushing ? 1 : 0) - board.push) * Math.min(1, dt * 10)
+    board.push += ((pushing ? propulsion : 0) - board.push) * Math.min(1, dt * 10)
     if (!board.rail) {
       board.yaw -= board.steer * (board.manual ? .25 : board.air ? .52 : .73 + 1.25 * Math.min(1, pace / 5)) * dt
     }

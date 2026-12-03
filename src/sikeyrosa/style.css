@@ -218,21 +218,11 @@ h1 {
   font-size: .86rem;
 }
 .skate-panel { border-top-color: #d9ec88; }
-#skate-touch { display: none; }
+#skate-touch, .skate-touch-guide { display: none; }
 @media (max-width: 870px) {
   .skate-help { display: none; }
 }
-@media (pointer: coarse) {
-  #skate-touch {
-    position: absolute; bottom: max(.7rem, env(safe-area-inset-bottom)); left: .7rem; right: .7rem;
-    display: flex; justify-content: space-between; align-items: end; gap: .4rem;
-  }
-  #skate-touch button { touch-action: none; padding: .45rem; font-size: .81rem; }
-  .skate-steer, .skate-pedals { display: grid; grid-template-columns: repeat(2, minmax(2.8rem, 1fr)); gap: .28rem; }
-  .skate-pedals { grid-template-columns: repeat(4, minmax(2.6rem, 1fr)); }
-  .skate-stats { bottom: max(7.2rem, calc(env(safe-area-inset-bottom) + 6.5rem)); }
-  .skate-help { display: none; }
-}
+
 
 #skate-hud, .ride-desk, #skate-pause, #skate-result, #skate-replay {
   --ride-accent: #d9ec88;
@@ -340,17 +330,75 @@ h1 {
   .ride-challenge strong { font-size: .9rem; }
 }
 @media (pointer: coarse) {
-  .skate-pedals { grid-template-columns: repeat(3, minmax(2.6rem, 1fr)); }
-  .skate-steer button:last-child { grid-column: 1 / -1; }
-  .skate-stats { bottom: calc(10.3rem + env(safe-area-inset-bottom)); }
-  .skate-balance { bottom: calc(14rem + env(safe-area-inset-bottom)); }
-  #skate-attempt button { min-height: 44px; }
+  #skate-hud { --touch-edge: .73rem; --touch-controls-height: 9.5rem; }
+  #skate-touch {
+    position: absolute;
+    bottom: max(var(--touch-edge), env(safe-area-inset-bottom));
+    left: max(var(--touch-edge), env(safe-area-inset-left));
+    right: max(var(--touch-edge), env(safe-area-inset-right));
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: .4rem;
+    user-select: none;
+  }
+  #skate-stick {
+    position: relative;
+    flex: none;
+    width: clamp(5.65rem, 27vw, 8.6rem);
+    aspect-ratio: 1;
+    border: 1px solid #8fa594a3;
+    border-radius: 50%;
+    color: #d7e3c9;
+    background: radial-gradient(circle, #3450498f 0 42%, #213531d6 43% 64%, #1a2c28e0 65%);
+    box-shadow: inset 0 0 0 .24rem #0c211f5a;
+    touch-action: none;
+    pointer-events: auto;
+  }
+  #skate-stick[data-held] { border-color: #b7ce8c; }
+  #skate-stick span { position: absolute; pointer-events: none; line-height: 1; }
+  .skate-stick-up, .skate-stick-down { left: 50%; transform: translateX(-50%); }
+  .skate-stick-left, .skate-stick-right { top: 50%; transform: translateY(-50%); }
+  .skate-stick-up { top: .22rem; }
+  .skate-stick-down { bottom: .22rem; }
+  .skate-stick-left { left: .28rem; }
+  .skate-stick-right { right: .28rem; }
+  .skate-stick-knob {
+    inset: 34%;
+    border: 1px solid #d5e59baa;
+    border-radius: 50%;
+    background: #dceba7c7;
+    box-shadow: 0 .2rem .55rem #111c1ab3, inset 0 0 0 .15rem #dde9b14d;
+  }
+  .skate-trick-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, clamp(2.85rem, 14vw, 4.5rem));
+    gap: .3rem;
+  }
+  .skate-trick-buttons button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: .18rem .12rem;
+    border-radius: .62rem;
+    font-size: clamp(.62rem, 2.45vw, .78rem);
+    background-color: #1d312cea;
+    touch-action: none;
+  }
+  .skate-trick-buttons button:active, .skate-trick-buttons button[aria-pressed="true"] { background-color: #476254; }
+  .skate-trick-buttons [data-trick="jump"] { grid-column: 1 / -1; color: #263017; background: #d9ec88; font-size: .9rem; }
+  .skate-trick-buttons [data-trick="jump"]:active { background: #eff9b3; }
+  .skate-stats { bottom: calc(var(--touch-controls-height) + env(safe-area-inset-bottom)); }
+  .skate-balance { bottom: calc(var(--touch-controls-height) + 3.8rem + env(safe-area-inset-bottom)); }
+  .skate-help, .skate-keyboard-guide { display: none; }
+  .skate-touch-guide { display: block; }
 }
-@media (pointer: coarse) and (max-height: 535px) {
-  .skate-pedals { grid-template-columns: repeat(5, minmax(2.6rem, 1fr)); }
-  .skate-stats { bottom: calc(7.1rem + env(safe-area-inset-bottom)); }
-  .skate-balance { bottom: calc(8.4rem + env(safe-area-inset-bottom)); }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 535px) {
+  #skate-hud { --touch-controls-height: 6.85rem; }
+  #skate-stick { width: clamp(5.3rem, 24dvh, 7.8rem); }
+  .skate-trick-buttons { grid-template-columns: repeat(4, clamp(2.85rem, 9.8vw, 4.5rem)); }
+  .skate-trick-buttons [data-trick="jump"] { grid-column: span 2; }
 }
+
 
 #skate-practice {
   position: absolute;

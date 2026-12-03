@@ -13,13 +13,13 @@ function writeStorage(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Progress still works during this visit. */ }
 }
 
-export function rideGuide(practice: HTMLElement, skip: HTMLButtonElement, next: HTMLButtonElement) {
+export function rideGuide(practice: HTMLElement, skip: HTMLButtonElement, next: HTMLButtonElement, resumeFocus: () => void) {
   const title = practice.querySelector('strong')!
   const hint = practice.querySelector('span')!
   const steps = [
-    { title: '1 / 3 · Разгон', keyboard: 'Удерживай W или ↑ и проедь вперёд.', touch: 'Удерживай «Разгон» и проедь вперёд.' },
+    { title: '1 / 3 · Разгон', keyboard: 'Удерживай W или ↑ и проедь вперёд.', touch: 'Отклони стик вверх и проедь вперёд.' },
     { title: '2 / 3 · Олли', keyboard: 'Нажми пробел и приземлись.', touch: 'Нажми «Олли» и приземлись.' },
-    { title: '3 / 3 · Вращение', keyboard: 'Нажми X, чтобы сделать 360° и приземлиться.', touch: 'Нажми «360°» и дождись приземления.' },
+    { title: '3 / 3 · Вращение', keyboard: 'Нажми K, чтобы сделать 360° и приземлиться.', touch: 'Нажми «360°» и дождись приземления.' },
   ]
   let step = -1
   let seen = readStorage(practiceKey) === true
@@ -39,7 +39,7 @@ export function rideGuide(practice: HTMLElement, skip: HTMLButtonElement, next: 
     writeStorage(practiceKey, true)
     hide()
   }
-  skip.onclick = dismiss
+  skip.onclick = () => { dismiss(); resumeFocus() }
   touch.addEventListener('change', render)
   return {
     start(force = false) { step = force || !seen ? 0 : -1; render() },

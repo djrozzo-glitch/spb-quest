@@ -15,6 +15,8 @@ export function skateInterface(session: ReturnType<typeof skateSession>) {
   const indicator = balance.querySelector('i')!
   const meter = balance.querySelector('.balance-track')!
   const soon = get('skate-trick')
+  const touch = matchMedia('(pointer: coarse)')
+  const instructions = (challenge: typeof challenges[number]) => (touch.matches && challenge.touchGuide) || challenge.guide
   let lastTrick: Skate['last'] = null
   let lastUntil = 0
 
@@ -36,7 +38,7 @@ export function skateInterface(session: ReturnType<typeof skateSession>) {
           const mark = medalFor(challenge, session.records[challenge.id])
           card.className = 'ride-challenge'
           name.textContent = challenge.name
-          guide.textContent = challenge.guide
+          guide.textContent = instructions(challenge)
           target.textContent = mark ? `${medals[mark]} · ${valueText(session.records[challenge.id]!, challenge.unit)}`
             : `От ${valueText(challenge.tiers[0], challenge.unit)} · ${challenge.seconds} с`
           target.dataset.medal = String(mark)
@@ -68,7 +70,7 @@ export function skateInterface(session: ReturnType<typeof skateSession>) {
         set('skate-attempt-name', challenge.name)
         set('skate-attempt-time', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`)
         attemptCard.classList.toggle('urgent', seconds <= 10)
-        set('skate-attempt-guide', challenge.guide)
+        set('skate-attempt-guide', instructions(challenge))
         set('skate-attempt-progress', attempt.value >= challenge.tiers[0] ? `${medals[medalFor(challenge, attempt.value)]} · ${valueText(attempt.value, challenge.unit)}`
           : `${valueText(attempt.value, challenge.unit)} из ${valueText(challenge.tiers[0], challenge.unit)}`)
       }
