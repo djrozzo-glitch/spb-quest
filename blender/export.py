@@ -7,11 +7,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ASSETS=Path(__file__).resolve().parents[1]/'src/sikeyrosa/assets'
+if not bpy.app.background:
+    raise RuntimeError('Run the exporter with blender -b on a saved file. It toggles the render-only bevels.')
 web=bpy.data.collections['WEB']
 sport=bpy.data.collections['Skate']
 layout={'houses':[],'banks':[],'rails':[]}
 assert all(im.packed_file for im in bpy.data.images if im.source=='FILE'), 'Pack external images first'
 for obj in web.all_objects:
+    if obj.get('parking_id'):
+        # The small Cycles bevel on each rim and screw accounts for over
+        # 200,000 triangles on the lot. Keep the welded base for WebGL.
+        for modifier in obj.modifiers:
+            if modifier.name.startswith('Радиусы •'):
+                modifier.show_viewport=modifier.show_render=False
     obj['skate_only']=obj.name in sport.all_objects
     if obj.get('osm_id'):
         layout['houses'].append(obj['osm_id'])
@@ -38,7 +46,8 @@ with TemporaryDirectory() as tmp:
     result=bpy.ops.export_scene.gltf(
         filepath=str(path),export_format='GLB',collection='WEB',export_animations=False,
         export_cameras=False,export_lights=False,export_extras=True,export_apply=True,
-        export_yup=True,export_image_format='AUTO',export_jpeg_quality=83)
+        export_yup=True,export_image_format='AUTO',export_jpeg_quality=83,
+        export_vertex_color='ACTIVE')
     assert 'FINISHED' in result
     raw=path.read_bytes()
     size=struct.unpack_from('<I',raw,12)[0]

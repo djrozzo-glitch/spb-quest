@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import * as T from 'three'
 import plumeUrl from './assets/horizon-plume.webp?inline'
+import courtyardSky from './assets/esenina-sky.jpg?inline'
 
 const skies = {
   night: { top: '#395477', horizon: '#748491', mist: '#506574', clouds: '#95a3af', shade: '#61717e', sunlight: '#f5c3a7',
@@ -33,6 +34,9 @@ export function districtSky(scene: T.Scene) {
   scene.add(hemisphere, sun, sun.target)
 
   const ready = { value: 0 }
+  const summer = new T.TextureLoader().load(courtyardSky)
+  summer.colorSpace = T.SRGBColorSpace
+  summer.wrapS = T.RepeatWrapping
   const plumeMap = new T.TextureLoader().load(plumeUrl, () => { ready.value = 1 })
   plumeMap.colorSpace = T.SRGBColorSpace
   const plumeOrigin = new T.Vector3(3250, 360, -820)
@@ -43,6 +47,7 @@ export function districtSky(scene: T.Scene) {
     clouds: { value: new T.Color() }, shade: { value: new T.Color() }, sunlight: { value: new T.Color() },
     direction: { value: new T.Vector3() },
     cover: { value: 0 }, glow: { value: 0 }, drift: { value: 0 },
+    summer: { value: summer }, courtyard: { value: 0 },
     plumeMap: { value: plumeMap }, plumeColor: { value: new T.Color() }, plumeReady: ready,
     plumeDirection: { value: new T.Vector3() }, plumeRight: { value: new T.Vector3() }, plumeUp: { value: new T.Vector3() },
     plumeExtent: { value: new T.Vector2() }, plumeOpacity: { value: 0 },
@@ -61,6 +66,8 @@ export function districtSky(scene: T.Scene) {
       varying vec3 ray;
       uniform vec3 top, horizon, clouds, shade, sunlight, direction;
       uniform float cover, glow, drift;
+      uniform sampler2D summer;
+      uniform float courtyard;
       uniform sampler2D plumeMap;
       uniform vec3 plumeColor, plumeDirection, plumeRight, plumeUp;
       uniform vec2 plumeExtent;
@@ -90,6 +97,12 @@ export function districtSky(scene: T.Scene) {
         vec3 vapour = mix(shade, clouds, .27 + .70 * rim);
         vapour = mix(vapour, horizon, .26 * (1. - smoothstep(.06, .34, altitude)));
         sky = mix(sky, vapour, cloud * .97);
+        if (courtyard > 0.) {
+          vec2 uv = vec2(.5 + atan(view.x, -view.z) / 6.2831853,
+                         .5 + asin(clamp(view.y, -1., 1.)) / 3.14159265);
+          vec3 skyPhoto = texture2D(summer, uv).rgb;
+          sky = mix(sky, skyPhoto, courtyard * smoothstep(.015,.14,altitude));
+        }
         float plumeDepth = dot(view, plumeDirection);
         if (plumeDepth > .87 && plumeReady > .5) {
           vec2 uv = vec2(dot(view, plumeRight), dot(view, plumeUp)) / (plumeExtent * plumeDepth) + .5;
@@ -113,10 +126,23 @@ export function districtSky(scene: T.Scene) {
   scene.add(dome)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   let current: keyof typeof skies | undefined
+  let reflectors = new Set<T.MeshStandardMaterial>()
+  function updateReflections() {
+    const power = current === 'night' ? .19 : current === 'dusk' ? .62 : current === 'overcast' ? .78 : 1.24
+    for (const material of reflectors) {
+      const glass = /^(Триплекс|Окно)/.test(material.name)
+      material.envMapIntensity = power * (glass ? 2.45 : 1)
+    }
+  }
   return {
+    setReflectors(materials: Set<T.MeshStandardMaterial>) {
+      reflectors = materials
+      updateReflections()
+    },
     set(key: keyof typeof skies) {
       if (current === key) return
       current = key
+      updateReflections()
       const preset = skies[key]
       for (const color of ['top', 'horizon', 'clouds', 'shade', 'sunlight'] as const) uniforms[color].value.set(preset[color])
       uniforms.cover.value = preset.cover
@@ -143,6 +169,14 @@ export function districtSky(scene: T.Scene) {
       center.divideScalar(unit).round().multiplyScalar(unit).applyQuaternion(sun.shadow.camera.quaternion)
       sun.position.copy(center).addScaledVector(uniforms.direction.value,110)
       dome.position.copy(camera.position)
+      const {x,z} = camera.position
+      const local = current === 'day' && summer.image
+        ? 1 - T.MathUtils.smoothstep(Math.hypot(x-573,z+103),72,162) : 0
+      uniforms.courtyard.value = local * .89
+      if (current === 'day') {
+        hemisphere.intensity = skies.day.ambientPower - local * .38
+        sun.intensity = skies.day.direct + local * .27
+      }
       uniforms.drift.value = reducedMotion ? 0 : seconds
       const bearing = uniforms.plumeDirection.value.copy(plumeOrigin).sub(camera.position)
       const distance = Math.max(1, bearing.length())

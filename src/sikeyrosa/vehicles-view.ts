@@ -169,5 +169,9 @@ export function addVehicles(scene: T.Scene) {
     ctx.fillRect(0, 0, 96, 96)
   })
   const shadow = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
-  for (const car of parkedCars) scene.add(carModel(car, shadow))
+  for (const [index,car] of parkedCars.entries()) {
+    const model = carModel(car, shadow)
+    model.userData.parkingId = index
+    scene.add(model)
+  }
 }

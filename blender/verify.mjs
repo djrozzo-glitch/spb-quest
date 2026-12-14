@@ -17,6 +17,22 @@ const osm = new Set(JSON.parse(read('osm.json')).buildings.map(h=>h.id))
 assert.ok(layout.houses.every(id=>osm.has(id)))
 const close = (a,b) => Math.abs(a-b) < .001
 
+// Original parking indices are stable even if the outliner order changes.
+const cars = nodes.filter(n=>n.extras.parking_id)
+assert.deepEqual(cars.map(n=>n.extras.parking_id).sort(),[1,2,3,4,5,6,7])
+for (const n of cars) {
+  const i=n.extras.parking_id-1
+  const angle=i%3===1 ? 1.50 : -1.64
+  assert.ok(close(n.translation[0],552+5*i) && close(n.translation[2],-102.5-.45*i))
+  assert.ok(close(2*Math.atan2(n.rotation[1],n.rotation[3]),angle))
+}
+assert.ok(nodes.filter(n=>n.name.startsWith('Парадная') && n.extras.block_size).length>=7)
+assert.ok(nodes.filter(n=>n.extras.frontage).every(n=>osm.has(n.extras.frontage)))
+const surface = gltf.materials.find(m=>m.name.startsWith('Concrete • 01'))
+assert.equal(surface.normalTexture.texCoord,1)
+assert.ok(gltf.meshes.some(mesh=>mesh.primitives.some(p=>p.material===gltf.materials.indexOf(surface)
+  && p.attributes.TEXCOORD_1!==undefined && p.attributes.COLOR_0!==undefined)))
+
 // Check the actual deck corners against every physical incline, independently of extras.
 function vertices(node) {
   const values = []

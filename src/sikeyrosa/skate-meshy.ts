@@ -127,12 +127,17 @@ export function makeMeshyRider(gltf: GLTF) {
     return value
   }
   const balance = mixer.clipAction(clip('Stand_on_Pole_and_Balance'))
+  // Match the planted stance used in the Blender scene. Fade the moving
+  // balance clip in with wheel speed, including when rolling backwards.
+  const idle = mixer.clipAction(balance.getClip().clone())
+  idle.time = .12
+  const sampledHips = restHips.clone()
   const walk = mixer.clipAction(clip('Walking'))
   const run = mixer.clipAction(clip('Running'))
   const backflip = mixer.clipAction(clip('Backflip'))
   const spin = mixer.clipAction(clip('_360_Power_Spin_Jump'))
   const wall = mixer.clipAction(clip('Wall_Flip'))
-  const actions = [balance, walk, run, backflip, spin, wall]
+  const actions = [idle, balance, walk, run, backflip, spin, wall]
   for (const action of actions) action.play()
   // The source includes a wind-up and a long recovery. Use the airborne portion.
   const takeoff = .67
@@ -161,7 +166,10 @@ export function makeMeshyRider(gltf: GLTF) {
       const spinTime = spinning ? spinProgress(board) : 0
       const spinEntry = steady(spinTime, 0, .13)
       const dock = spinning ? 1 - spinEntry * (1 - steady(spinTime, .83, 1)) : special ? steady(airtime, .84, 1) : 1
-      balance.setEffectiveWeight(special ? dock : 1 - pushWeight)
+      const planted = special ? dock : 1 - pushWeight
+      const moving = steady(speed, .12, 2.4)
+      idle.setEffectiveWeight(planted * (1 - moving))
+      balance.setEffectiveWeight(planted * moving)
       walk.setEffectiveWeight(special ? 0 : pushWeight * (1 - runWeight))
       run.setEffectiveWeight(special ? 0 : pushWeight * runWeight)
       backflip.setEffectiveWeight(somersault ? 1 - dock : 0)
@@ -180,7 +188,11 @@ export function makeMeshyRider(gltf: GLTF) {
       backflip.time = T.MathUtils.lerp(takeoff, touchdown, airtime)
       spin.time = T.MathUtils.lerp(.79, 2.46, spinTime)
       wall.time = T.MathUtils.lerp(.48, 1.86, airtime)
+      // Three can skip writes on an unchanged frame. Never accumulate the
+      // crouch offset on top of the previous frame's procedural adjustment.
+      hips.position.copy(sampledHips)
       mixer.update(0)
+      sampledHips.copy(hips.position)
       if (special) {
         hips.position.x = restHips.x
         hips.position.y = T.MathUtils.lerp(restHips.y + (hips.position.y - restHips.y) * (somersault ? .59 : .35), restHips.y - 12, dock)

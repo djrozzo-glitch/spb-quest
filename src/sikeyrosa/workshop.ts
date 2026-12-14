@@ -2,6 +2,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import kit from './assets/district.glb.gz?url&inline'
+import reflections from './assets/esenina-light.jpg?inline'
 import { compressedGLB } from './skate-meshy'
 import type { buildWorld } from './world'
 import type { skateView } from './skate-view'
@@ -28,7 +29,7 @@ function batch(source: T.Object3D[]) {
     const geometry = o.geometry.clone().applyMatrix4(o.matrixWorld)
     geometry.computeBoundingBox()
     const {x,z} = geometry.boundingBox!.getCenter(new T.Vector3())
-    const key = Math.floor(x/80) + ',' + Math.floor(z/80)
+    const key = Math.floor(x/80) + ',' + Math.floor(z/80) + '/' + Object.keys(geometry.attributes).sort().join('/')
     let blocks = bins.get(o.material)
     if (!blocks) bins.set(o.material, blocks = new Map())
     if (!blocks.has(key)) blocks.set(key, [])
@@ -44,7 +45,36 @@ function batch(source: T.Object3D[]) {
 }
 
 export async function installArt(world: ReturnType<typeof buildWorld>, view: ReturnType<typeof skateView>) {
-  const {scene} = await compressedGLB(kit)
+  const [{scene},probe] = await Promise.all([
+    compressedGLB(kit), new T.TextureLoader().loadAsync(reflections).catch(() => null)
+  ])
+  if (probe) {
+    probe.mapping = T.EquirectangularReflectionMapping
+    probe.colorSpace = T.SRGBColorSpace
+  }
+  const cars = new Set<number>()
+  const reflective = new Set<T.MeshStandardMaterial>()
+  scene.traverse(o => {
+    if (o.userData.parking_id != null) cars.add(o.userData.parking_id)
+    if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial)) return
+    const m = o.material
+    if (m.name.startsWith('Крона')) {
+      // Depth-writing, two-sided cutouts also cast leaf-shaped shadows.
+      m.transparent = false
+      m.alphaTest = .38
+      m.depthWrite = true
+      m.side = T.DoubleSide
+    }
+    if (probe && m.metalness >= .35) {
+      m.envMap = probe
+      m.envMapRotation.y = -Math.PI / 2
+      reflective.add(m)
+    }
+    if (m.normalMap) {
+      m.normalMap.anisotropy = 4
+      if (m.map) m.map.anisotropy = 8
+    }
+  })
   scene.updateMatrixWorld(true)
   const skate = scene.children.filter(o => o.userData.skate_only)
   const district = scene.children.filter(o => !o.userData.skate_only)
@@ -57,12 +87,16 @@ export async function installArt(world: ReturnType<typeof buildWorld>, view: Ret
     const collision = o.userData.skate_only ? world.sportCollision : world.collision
     const {x,z} = o.position
     collision.box(x,z,size[0]*Math.abs(o.scale.x),size[1]*Math.abs(o.scale.z),
-      size[2]*Math.abs(o.scale.y),o.rotation.y)
+      size[2]*Math.abs(o.scale.y),new T.Euler().setFromQuaternion(o.quaternion,'YXZ').y)
   }
   street.name = 'Blender • street'
   park.name = 'Blender • skate'
   world.scene.add(street)
   view.root.add(park)
+  for (const item of world.scene.children) {
+    if (cars.has(item.userData.parkingId)) item.visible = false
+  }
+  world.sky.setReflectors(reflective)
   world.originals.visible = view.park.visible = false
 }
 
