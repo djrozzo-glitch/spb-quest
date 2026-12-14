@@ -56,9 +56,13 @@ function polygon(rings: Point[][]) {
   return new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)
 }
 
-export function buildWorld() {
+export function buildWorld(splitBuildings = false, replacements: readonly string[] = []) {
   const scene = new T.Scene()
   const collision = createStreetCollision()
+  const originals = new T.Group()
+  const sportCollision = createStreetCollision(false)
+  scene.add(originals)
+  const furniture: { x:number; z:number; height:number }[] = []
   const sky = districtSky(scene)
   sky.set('night')
   let bright = false
@@ -68,6 +72,9 @@ export function buildWorld() {
   const courtyard = playgroundMaterials()
   terrain.metres.set(courtyard.sand, 2.7)
   courtyard.rubber.forEach(material => terrain.metres.set(material, 1.8))
+  for (const [key, surface] of Object.entries(terrain)) {
+    if (surface instanceof T.Material) surface.name = 'Terrain ' + key
+  }
   const asphalt = terrain.road
   const walk = terrain.path
   const serviceRoad = terrain.sideRoad
@@ -92,6 +99,7 @@ export function buildWorld() {
   const stripe = matte('#fff1c2')
   const green = standard('#566b5c')
   const roof = standard('#66686f')
+  roof.name = 'Roof'
   const kioskMetal = standard('#c1c1b7')
   const shopGlass = standard('#43535a')
   const canopyMetal = standard('#686e60')
@@ -103,6 +111,34 @@ export function buildWorld() {
   const props = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
   const quaternion = new T.Quaternion(), tilt = new T.Quaternion()
   const axis = new T.Vector3(0, 1, 0), roll = new T.Vector3(0, 0, 1)
+
+  // Keep the game batched. Only the Blender capture needs one group per address.
+  function flush(parent: T.Object3D) {
+    for (const [material, batch] of batches) {
+      const geometry = new T.BufferGeometry()
+      geometry.setAttribute('position', new T.Float32BufferAttribute(batch.vertices, 3))
+      geometry.setAttribute('uv', new T.Float32BufferAttribute(batch.uv, 2))
+      if (batch.colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(batch.colors, 3))
+      geometry.computeVertexNormals()
+      parent.add(new T.Mesh(geometry, material))
+    }
+    for (const [material, meshes] of patches) {
+      const geometry = mergeGeometries(meshes)
+      for (const mesh of meshes) mesh.dispose()
+      if (geometry) parent.add(new T.Mesh(geometry, material))
+    }
+    for (const [material, kinds] of props) {
+      for (const [geometry, matrices] of kinds) {
+        const rack = new T.InstancedMesh(geometry, material, matrices.length)
+        matrices.forEach((matrix, index) => rack.setMatrixAt(index, matrix))
+        rack.computeBoundingSphere()
+        parent.add(rack)
+      }
+    }
+    batches.clear()
+    patches.clear()
+    props.clear()
+  }
 
   function quad(material: T.Material, vertices: readonly [Vertex, Vertex, Vertex, Vertex], u = 1, v = 1,
     u0 = 0, v0 = 0, color?: T.Color) {
@@ -346,7 +382,10 @@ export function buildWorld() {
     'way/23376163': [[15, .71, 4]],
     'way/23156898': [[13, .35, 3]],
   }
+  if (splitBuildings) flush(scene)
   for (const building of district.buildings) {
+    const replaced = replacements.includes(building.id)
+    if (replaced) flush(scene)
     const seed = buildingSeed(building.id)
     const layout = facadeLayout(building)
     const [left, north, right, south] = extent(building.rings[0])
@@ -575,6 +614,14 @@ export function buildWorld() {
         }
       }
     }
+    if (replaced) flush(originals)
+    else if (splitBuildings) {
+      const house = new T.Group()
+      house.name = [building.street, building.number, building.id].filter(Boolean).join(' ')
+      house.userData.osm = building.id
+      flush(house)
+      scene.add(house)
+    }
   }
 
   const sidewalkKinds = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'track'])
@@ -655,8 +702,11 @@ export function buildWorld() {
     ])
   }
 
+  flush(scene)
   function bench(x: number, z: number) {
+    furniture.push({ x, z, height: 0 })
     collision.box(x, z, 1.76, .49, .99)
+    if (splitBuildings) return
     box(wood, x, .47, z, 1.76, .08, .43)
     box(wood, x, .84, z + .2, 1.76, .31, .065)
     for (const side of [-.65, .65]) box(iron, x + side, .24, z, .135, .48, .32)
@@ -676,11 +726,12 @@ export function buildWorld() {
     map: lampGlow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
   })
   function lamp(x: number, z: number, tall = 6.5) {
+    furniture.push({ x, z, height:tall })
     collision.circle(x, z, .10, tall)
+    if (splitBuildings) return
     box(iron, x, tall / 2, z, .14, tall, .14)
     box(iron, x, tall - .02, z + 1, .19, .11, 2.13)
     box(lampPaint, x, tall - .06, z + 1.94, .50, .13, .34)
-    instance(lampHalo, shadeGeometry, x, .079, z + 1.66, tall * 1.75, 1, tall * 1.47)
   }
 
   for (const [x, z] of [[-16.9, -311.7], [4.6, -312.8], [148.8, -11.2], [217, 6.5],
@@ -688,11 +739,18 @@ export function buildWorld() {
     lamp(x, z, 5.1)
   }
 
+  for (const point of district.points) {
+    const [x, z] = point.at
+    if (point.kind === 'street_lamp') lamp(x, z)
+    else if (point.kind === 'bench') bench(x, z)
+  }
+  flush(originals)
+  for (const {x,z,height} of furniture) {
+    if (height) instance(lampHalo, shadeGeometry, x, .079, z + 1.66, height * 1.75, 1, height * 1.47)
+  }
   for (const [index, point] of district.points.filter(point => point.kind !== 'gate').entries()) {
     const [x, z] = point.at
     if (point.kind === 'tree') tree(x, z, 5.9 + index % 6, buildingSeed(point.id))
-    else if (point.kind === 'street_lamp') lamp(x, z)
-    else if (point.kind === 'bench') bench(x, z)
     else if (point.kind === 'waste_basket' || point.kind === 'telephone') {
       box(point.kind === 'telephone' ? paper : green, x, .40, z, .37, .79, .36)
     }
@@ -772,31 +830,14 @@ export function buildWorld() {
     ([x,z],seed) => tree(x,z,.89+(seed%7)*.055,seed,true))
   const yardProps = addYardProps(scene, collision)
 
-  for (const [material, batch] of batches) {
-    const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.Float32BufferAttribute(batch.vertices, 3))
-    geometry.setAttribute('uv', new T.Float32BufferAttribute(batch.uv, 2))
-    if (batch.colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(batch.colors, 3))
-    geometry.computeVertexNormals()
-    scene.add(new T.Mesh(geometry, material))
-  }
-  for (const [material, meshes] of patches) {
-    const geometry = mergeGeometries(meshes)
-    for (const mesh of meshes) mesh.dispose()
-    if (geometry) scene.add(new T.Mesh(geometry, material))
-  }
-  for (const [material, kinds] of props) {
-    for (const [geometry, matrices] of kinds) {
-      const rack = new T.InstancedMesh(geometry, material, matrices.length)
-      matrices.forEach((matrix, index) => rack.setMatrixAt(index, matrix))
-      rack.computeBoundingSphere()
-      scene.add(rack)
-    }
-  }
+  flush(scene)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const updateSpirits = buildSpirits(scene)
   return {
-    scene, markers, skatePavement: terrain.path, blocked: collision.blocked, finds: yardProps.finds,
+    scene, markers, originals, furniture, collision, sportCollision, skatePavement: terrain.path, finds: yardProps.finds,
+    blocked(x: number,z: number,y?: number,radius?: number) {
+      return collision.blocked(x,z,y,radius) || (bright && sportCollision.blocked(x,z,y,radius))
+    },
     sky,
     setSkating(skating: boolean, weather: SkateSky = 'day') {
       sky.set(skating ? weather : 'night')

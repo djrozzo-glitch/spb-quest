@@ -49,7 +49,7 @@ export function terrainMaterials() {
         return
       }
       // Reflect every other sample so both axes meet without hard square edges.
-      if (column === 0 && row === 0) ctx.filter = 'saturate(.69)'
+      if (column === 0 && row === 0) ctx.filter = 'saturate(.60)'
       for (const dx of [0, 1]) for (const dy of [0, 1]) {
         ctx.save()
         ctx.translate(dx * side, dy * side)
@@ -72,10 +72,10 @@ export function terrainMaterials() {
 
   return {
     metres,
-    grass: ground(0, 0, '#668246', '#d7ddca', 3.5),
+    grass: ground(0, 0, '#668246', '#dce0bb', 3.5),
     park: ground(0, 0, '#6f8051', '#ccd4ad', 3.5),
     forestFloor: ground(1, 0, '#6c674f', '#bdc1a9', 4.1),
-    earth: ground(1, 0, '#767361', '#dedacc', 4.7),
+    earth: ground(0, 0, '#767361', '#c4c6a9', 5.7),
     road: ground(0, 1, '#66676a', '#c1c2c9', 6.1),
     sideRoad: ground(0, 1, '#747170', '#ded5c9', 6.1),
     path: ground(0, 1, '#777674', '#ece9de', 5.2),

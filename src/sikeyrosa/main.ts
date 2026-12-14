@@ -5,6 +5,8 @@ import { streetAudio } from './street-audio'
 import { districtMap } from './map'
 import { playTape } from './tape'
 import { buildWorld } from './world'
+import authored from './assets/district-layout.json'
+import { cityBlocks, installArt, lighting } from './workshop'
 import { rideHeight, skateSpots, startSkate, updateSkate, type Skate } from './skate'
 import { skateView, type SkateCamera } from './skate-view'
 import { skateSession, type challenges, type RideResult } from './skate-session'
@@ -60,6 +62,7 @@ const isBlocked: Blocked = (x, z, y, radius) => (world?.blocked ?? mappedCollisi
 let rideView: ReturnType<typeof skateView> | undefined
 let skating = false
 let redrawSkate = true
+let visibleBlocks: ReturnType<typeof cityBlocks> | undefined
 let board = startSkate()
 let spotIndex = 0
 let startMarker: Pick<Skate, 'x' | 'z' | 'yaw'> | undefined
@@ -130,8 +133,14 @@ try {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.55))
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.19
-  world = buildWorld()
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  world = buildWorld(false, authored.houses)
   rideView = skateView(world.scene, world.skatePavement, world.blocked)
+  visibleBlocks = cityBlocks(world.scene)
+  lighting(world.scene)
+  void installArt(world, rideView).then(() => { redrawSkate = true })
+    .catch(error => console.warn('Using street and ramp fallback geometry',error))
   sceneView.prepend(renderer.domElement)
   renderer.domElement.setAttribute('aria-label', 'Трёхмерный вид улицы')
   renderer.domElement.addEventListener('webglcontextlost', event => {
@@ -144,7 +153,8 @@ try {
     setView(overhead)
   })
   webglAvailable = true
-} catch {
+} catch (error) {
+  console.warn('3D view unavailable', error)
   renderer?.dispose()
   renderer = undefined
   world = undefined
@@ -266,7 +276,10 @@ function resetRide(index: number, challenge?: Challenge, marker?: typeof startMa
 
 function beginRide() {
   toggleSkate(true)
-  void rideView?.loadDefault().then(() => { redrawSkate = true })
+  void rideView?.loadDefault().then(() => {
+    if (rideView) lighting(rideView.rider)
+    redrawSkate = true
+  })
   if (webglAvailable) setView(false)
   session.reset()
   startMarker = undefined
@@ -740,6 +753,7 @@ function animate(now: number) {
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
     }
     world.update(pose, now / 1000)
+    visibleBlocks?.(camera.position.x, camera.position.z)
     world.sky.update(camera, now / 1000)
     renderer.render(world.scene, camera)
     redrawSkate = false

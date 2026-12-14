@@ -1,3 +1,4 @@
+import authored from './assets/district-layout.json'
 import type { Point } from './district'
 import { mappedCollision, wallContact, type Blocked } from './street-collision'
 import { vehicleHeight } from './vehicles'
@@ -8,53 +9,21 @@ export type Spot = {
   name: string; at: Point; area: readonly [number, number, number, number]; banks: Bank[]; rails: Rail[]
 }
 
-export const skateSpots: readonly Spot[] = [
-  {
-    name: 'Площадка у Есенина', at: [552, -94],
-    area: [547, -98, 588.4, -85.5],
-    banks: [
-      { x: 564, z: -94, width: 3.2, profile: [[0, 0], [1.4, .14], [3.35, .75], [5.9, 0]] },
-      { x: 578, z: -90.3, width: 3.05, profile: [[0, 0], [2.3, .53], [4.75, .53], [7, 0]] },
-    ],
-    rails: [{ x: 568, z: -89.9, length: 6.6, height: .42 }],
-  },
-  {
-    name: 'Площадка у школы', at: [868, -57.3],
-    area: [861, -62, 882.8, -50.8],
-    banks: [{ x: 874, z: -57.3, width: 3.4, profile: [[0, 0], [2.3, .62], [5.2, 0]] }],
-    rails: [{ x: 876, z: -53.2, length: 6.5, height: .35 }],
-  },
-  {
-    name: 'Площадка перед Художников', at: [1091, -101.6],
-    area: [1085, -107, 1122, -96.9],
-    banks: [
-      { x: 1100, z: -101.6, width: 3.6, profile: [[0, 0], [1.5, .18], [3.1, .80], [5.5, 0]] },
-      { x: 1112, z: -102.2, width: 3.1, profile: [[0, 0], [1.9, .42], [3.9, .42], [5.8, 0]] },
-    ],
-    rails: [{ x: 1103, z: -98.7, length: 7.15, height: .46 }],
-  },
-]
+// The same Blender export drives ride heights, takeoffs, grinds and fallback meshes.
+const banks: Bank[] = authored.banks.map(b => ({ ...b, profile:b.profile.map(([x,y]): Point => [x,y]) }))
+const rails: Rail[] = authored.rails
+function spot(name: string, at: Point, area: Spot['area']): Spot {
+  const [l,n,r,s]=area
+  const contains = ({x,z}: Bank | Rail) => x>=l && x<=r && z>=n && z<=s
+  return { name, at, area, banks:banks.filter(contains), rails:rails.filter(contains) }
+}
+export const skateSpots = [
+  spot('Площадка у Есенина', [552,-94], [547,-98,588.4,-85.5]),
+  spot('Площадка у школы', [868,-57.3], [861,-62,882.8,-50.8]),
+  spot('Площадка перед Художников', [1091,-101.6], [1085,-107,1122,-96.9]),
+] as const
+export const streetBanks = banks.filter(b=>!skateSpots.some(s=>s.banks.includes(b)))
 
-const roadside: readonly Point[] = [
-  [21, -302], [61, -245], [-74, -166], [-211, -305], [-272, -346],
-  [36, 9], [106, -24], [182, -20], [263, -43], [317, -13], [442, -24],
-  [487, -61], [505, -37], [613, -50], [663, -76], [735, -47], [781, -76],
-  [817, -61], [919, -74], [980, -94], [1021, -103], [1050, -79], [1142, -98],
-  [1183, -119], [1260, -129], [1292, -77], [1157, -200], [294, 101], [565, 78],
-]
-
-export const streetBanks: readonly Bank[] = roadside.flatMap(([x, z], index) => {
-  const width = index % 3 === 0 ? 2.45 : 2.1
-  const length = index % 2 ? 5.5 : 4.5
-  const rise = index % 3 === 0 ? .76 : index % 3 === 1 ? .47 : .61
-  const profile: readonly Point[] = index % 2 ? [[0, 0], [2, rise], [3.5, rise], [length, 0]] : [[0, 0], [1.2, .11], [2.6, rise], [length, 0]]
-  const parts = [x, x + length * .5, x + length]
-  if (parts.some(u => [-width / 2, 0, width / 2].some(offset => mappedCollision(u, z + offset, 0, .4)))) return []
-  return [{ x, z, width, profile }]
-})
-
-const banks = [...skateSpots.flatMap(spot => spot.banks), ...streetBanks]
-const rails = skateSpots.flatMap(spot => spot.rails)
 const gravity = 8.8
 
 export function rideHeight(x: number, z: number) {

@@ -111,7 +111,7 @@ const bucket = (value: number) => Math.floor(value / bucketSize)
 
 export type Blocked = (x: number, z: number, y?: number, radius?: number) => boolean
 
-export function createStreetCollision() {
+export function createStreetCollision(includeMap = true) {
   const grid = new Map<string, Obstacle[]>()
 
   function add(minX: number, minZ: number, maxX: number, maxZ: number, obstacle: Obstacle) {
@@ -145,14 +145,14 @@ export function createStreetCollision() {
     })
   }
 
-  for (const { a, b, thickness, height } of barriers) {
+  if (includeMap) for (const { a, b, thickness, height } of barriers) {
     const [x, z] = a, [tx, tz] = b
     box((x + tx) / 2, (z + tz) / 2, Math.hypot(tx - x, tz - z), thickness, height, Math.atan2(z - tz, tx - x))
   }
 
   const blocked: Blocked = (x, z, y = 0, radius = .29) => {
-    if (isBlocked(x, z, y, radius)) return true
-    if (y < 2.31) for (const car of parkedCars) {
+    if (includeMap && isBlocked(x, z, y, radius)) return true
+    if (includeMap && y < 2.31) for (const car of parkedCars) {
       if (Math.abs(x - car.x) > 3 || Math.abs(z - car.z) > 3) continue
       if (y + .017 < carSurface(car, x, z, radius)) return true
     }

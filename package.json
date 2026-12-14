@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && vite build --mode sikeyrosa",
-    "build:offline": "npm run build && node scripts/build-offline.mjs"
+    "build:offline": "node blender/verify.mjs && npm run build && node scripts/build-offline.mjs"
   },
   "dependencies": {
     "three": "0.179.1"

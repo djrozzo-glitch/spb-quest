@@ -8,7 +8,7 @@ import { spinProgress, type Skate } from './skate'
 const yAxis = new T.Vector3(0, 1, 0)
 const steady = T.MathUtils.smoothstep
 
-async function model(url: string) {
+export async function compressedGLB(url: string) {
   const file = await fetch(url)
   if (!file.ok || !file.body) throw new Error('Could not open the built-in skate model')
   const unpacked = file.body.pipeThrough(new DecompressionStream('gzip'))
@@ -16,8 +16,8 @@ async function model(url: string) {
   return new GLTFLoader().parseAsync(bytes, '')
 }
 
-export const loadMeshyRider = () => model(riderUrl)
-export const loadMeshyDeck = () => model(deckUrl)
+export const loadMeshyRider = () => compressedGLB(riderUrl)
+export const loadMeshyDeck = () => compressedGLB(deckUrl)
 
 export function fitMeshyDeck(root: T.Object3D) {
   const bounds = new T.Box3().setFromObject(root, true)

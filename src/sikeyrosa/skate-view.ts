@@ -189,7 +189,7 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
   }
 
   return {
-    root, avatar,
+    root, avatar, park, rider,
     loadDefault() {
       deckLoad ??= loadMeshyDeck().then(gltf => {
         const fitted = fitMeshyDeck(gltf.scene)

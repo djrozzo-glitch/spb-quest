@@ -5,8 +5,8 @@ import plumeUrl from './assets/horizon-plume.webp?inline'
 const skies = {
   night: { top: '#395477', horizon: '#748491', mist: '#506574', clouds: '#95a3af', shade: '#61717e', sunlight: '#f5c3a7',
     ambient: '#b5d0e5', ground: '#64676d', ambientPower: 1.26, direct: .71, haze: .0026, elevation: .23, cover: .49, glow: .36, plume: '#a5b1c6', opacity: .73 },
-  day: { top: '#568bc9', horizon: '#c9dfe8', mist: '#b6ced8', clouds: '#fff3e5', shade: '#8fa7bb', sunlight: '#fff1d4',
-    ambient: '#e5eff8', ground: '#897e6d', ambientPower: 1.64, direct: 2.05, haze: .0016, elevation: .62, cover: .48, glow: .48, plume: '#f0d7c7', opacity: .82 },
+  day: { top: '#307bb9', horizon: '#d3e2e8', mist: '#bdd3db', clouds: '#fff3e5', shade: '#8fa7bb', sunlight: '#ffe1b2',
+    ambient: '#dae9ff', ground: '#938879', ambientPower: 1.77, direct: 2.69, haze: .0029, elevation: .78, cover: .54, glow: .48, plume: '#f0d7c7', opacity: .82 },
   dusk: { top: '#536f9e', horizon: '#e3b69a', mist: '#c49f93', clouds: '#ffcb9f', shade: '#7a748f', sunlight: '#ffc18f',
     ambient: '#b0c7ec', ground: '#776762', ambientPower: 1.38, direct: 1.76, haze: .00195, elevation: .13, cover: .46, glow: .81, plume: '#f1a786', opacity: .88 },
   overcast: { top: '#778a9b', horizon: '#c1ced0', mist: '#a1b4bb', clouds: '#e0e4e0', shade: '#78858f', sunlight: '#cfdae1',
@@ -21,12 +21,22 @@ export function districtSky(scene: T.Scene) {
   scene.fog = fog
   const hemisphere = new T.HemisphereLight()
   const sun = new T.DirectionalLight()
-  scene.add(hemisphere, sun)
+  const mobile = matchMedia('(pointer: coarse)').matches
+  sun.castShadow = true
+  const reach = mobile ? 18 : 32
+  Object.assign(sun.shadow.camera, {left:-reach,right:reach,top:reach,bottom:-reach,near:.5,far:240})
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
+  sun.shadow.bias = -.00022
+  sun.shadow.normalBias = .026
+  sun.shadow.radius = 1.5
+  scene.add(hemisphere, sun, sun.target)
 
   const ready = { value: 0 }
   const plumeMap = new T.TextureLoader().load(plumeUrl, () => { ready.value = 1 })
   plumeMap.colorSpace = T.SRGBColorSpace
   const plumeOrigin = new T.Vector3(3250, 360, -820)
+  const lightRotation = new T.Quaternion()
   const up = new T.Vector3(0, 1, 0)
   const uniforms = {
     top: { value: new T.Color() }, horizon: { value: new T.Color() },
@@ -69,7 +79,7 @@ export function districtSky(scene: T.Scene) {
         vec3 view = normalize(ray);
         float altitude = max(view.y, 0.);
         float facing = max(0., dot(direction, view));
-        vec3 sky = mix(horizon, top, pow(altitude, .58));
+        vec3 sky = mix(horizon, top, pow(altitude, .43));
         sky += sunlight * glow * (pow(facing, 16.) * .21 + pow(facing, 95.) * .37);
         sky += sunlight * smoothstep(.99981, .99992, facing) * glow * 3.;
         vec2 layer = view.xz / (altitude + .115) * 1.42 + vec2(drift * .009, -drift * .003) + 25.;
@@ -113,7 +123,8 @@ export function districtSky(scene: T.Scene) {
       uniforms.glow.value = preset.glow
       uniforms.plumeColor.value.set(preset.plume)
       uniforms.plumeOpacity.value = preset.opacity
-      sun.position.set(-.74, preset.elevation, -.54).normalize().multiplyScalar(400)
+      sun.position.set(-.48, preset.elevation, .76).normalize().multiplyScalar(110)
+      sun.shadow.intensity = key === 'day' ? .92 : key === 'dusk' ? .71 : .46
       uniforms.direction.value.copy(sun.position).normalize()
       hemisphere.color.set(preset.ambient)
       hemisphere.groundColor.set(preset.ground)
@@ -125,6 +136,12 @@ export function districtSky(scene: T.Scene) {
       background.set(preset.horizon)
     },
     update(camera: T.Camera, seconds: number) {
+      // Anchor the shadow camera to light-space texels while skating.
+      const unit=reach*2/sun.shadow.mapSize.x
+      const center=sun.target.position.copy(camera.position)
+      center.applyQuaternion(lightRotation.copy(sun.shadow.camera.quaternion).invert())
+      center.divideScalar(unit).round().multiplyScalar(unit).applyQuaternion(sun.shadow.camera.quaternion)
+      sun.position.copy(center).addScaledVector(uniforms.direction.value,110)
       dome.position.copy(camera.position)
       uniforms.drift.value = reducedMotion ? 0 : seconds
       const bearing = uniforms.plumeDirection.value.copy(plumeOrigin).sub(camera.position)
