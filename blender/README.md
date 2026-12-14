@@ -21,6 +21,12 @@
 
 Свет в Cycles и в браузере различается. Для бликов на стекле и кузовах игра использует панораму, снятую в Blender из одной точки на парковке. Небо над двором в дневном режиме тоже отрендерено из этой сцены. После правок освещения или крупных объектов обнови обе панорамы перед сборкой.
 
+## Двор у 15-го
+
+[Старт у трамплина](https://djrozzo-glitch.github.io/spb-quest/sikeyrosa/?spot=yard#skate) доступен и через карту в режиме катания. Удерживай W или отклони стик вперёд. После отрыва доски нажми K или «360°». Клавиша R возвращает к старту.
+
+В **WEB → Street → Южный двор • 13 и 15** лежат 14 парадных с дорожками, палисадники и асфальтовая полоса. Номера парадных и озеленение вымышлены. Свойства `south_entry` и `south_walk` связывают вход с дорожкой. Боковая дверь 13-6 выходит на дорожку 13-5. Трамплин находится в **WEB → Skate → 04 Уличные трамплины**. При его переносе проверь положение асфальта и старт `southYard` в `skate.ts`. Команда `node blender/verify.mjs` проверяет свободный подход ко всем подъездам и проигрывает разгон, вылет с трамплина, вращение и приземление.
+
 ## Как вернуть изменения в игру
 
 Сохрани сцену. Запусти из корня репозитория, подставив путь к Blender при необходимости.
@@ -60,6 +66,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/create.py -- Ozerki
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P blender/sprig.py -- dist/materials
 blender -b Ozerki-rebuilt.blend --python-exit-code 1 -P blender/esenina.py -- dist/materials dist/Courtyard.blend
+blender -b dist/Courtyard.blend --python-exit-code 1 -P blender/south.py -- dist/South.blend
 ```
 
 Контуры © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Декорации и оформление вымышлены.

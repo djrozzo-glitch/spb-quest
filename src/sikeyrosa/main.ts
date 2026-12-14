@@ -7,7 +7,7 @@ import { playTape } from './tape'
 import { buildWorld } from './world'
 import authored from './assets/district-layout.json'
 import { cityBlocks, installArt, lighting } from './workshop'
-import { rideHeight, skateSpots, startSkate, updateSkate, type Skate } from './skate'
+import { rideHeight, skateSpots, southYard, startSkate, updateSkate, type Skate } from './skate'
 import { skateView, type SkateCamera } from './skate-view'
 import { skateSession, type challenges, type RideResult } from './skate-session'
 import { skateInterface } from './skate-interface'
@@ -274,7 +274,7 @@ function resetRide(index: number, challenge?: Challenge, marker?: typeof startMa
   nextMap = 0
 }
 
-function beginRide() {
+function beginRide(marker?: typeof startMarker) {
   toggleSkate(true)
   void rideView?.loadDefault().then(() => {
     if (rideView) lighting(rideView.rider)
@@ -282,8 +282,8 @@ function beginRide() {
   })
   if (webglAvailable) setView(false)
   session.reset()
-  startMarker = undefined
-  resetRide(0)
+  startMarker = marker
+  resetRide(0, undefined, marker)
   guide.start()
   screen('skate')
 }
@@ -589,6 +589,10 @@ const metroButton = document.createElement('button')
 metroButton.textContent = 'Метро «Озерки»'
 metroButton.onclick = () => jumpToSpot(0, { x: spawn[0], z: spawn[1], yaw: -Math.PI / 2 })
 get('skate-map-spots').append(metroButton)
+const yardButton = document.createElement('button')
+yardButton.textContent = southYard.name
+yardButton.onclick = () => jumpToSpot(0, southYard)
+get('skate-map-spots').append(yardButton)
 const listen = get<HTMLButtonElement>('listen')
 listen.onclick = async () => {
   listen.disabled = true
@@ -775,4 +779,6 @@ function animate(now: number) {
 }
 requestAnimationFrame(animate)
 
-if (location.hash === '#skate') beginRide()
+if (location.hash === '#skate') {
+  beginRide(new URLSearchParams(location.search).get('spot') === 'yard' ? southYard : undefined)
+}

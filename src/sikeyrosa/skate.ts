@@ -23,6 +23,7 @@ export const skateSpots = [
   spot('Площадка перед Художников', [1091,-101.6], [1085,-107,1122,-96.9]),
 ] as const
 export const streetBanks = banks.filter(b=>!skateSpots.some(s=>s.banks.includes(b)))
+export const southYard = { name: 'Двор у 15-го', x: 594.3, z: 94.4, yaw: -Math.PI / 2 }
 
 const gravity = 8.8
 

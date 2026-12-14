@@ -3,7 +3,7 @@ import { cornerWalkways } from './building-passages'
 import type { YardFind } from './yard-props'
 import { zebraMarkings } from './street-layout'
 import { barriers } from './street-collision'
-import { skateSpots, streetBanks } from './skate'
+import { skateSpots, southYard, streetBanks } from './skate'
 import { carShapes, parkedCars } from './vehicles'
 
 export type Pose = { x: number; z: number; yaw: number }
@@ -169,6 +169,14 @@ export function districtMap() {
       for (const bank of streetBanks) {
         const length = bank.profile[bank.profile.length - 1][0] * zoom
         ctx.fillRect(sx(bank.x), sy(bank.z - bank.width / 2), Math.max(3, length), Math.max(2, bank.width * zoom))
+      }
+      if (overview) {
+        const x = sx(southYard.x), y = sy(southYard.z)
+        ctx.fillStyle = '#d9ec88'
+        ctx.fillRect(x - 4, y - 4, 8, 8)
+        ctx.font = '600 12px Arial'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(southYard.name, x + 8, y + 10)
       }
     }
     if (skating && album) for (const { id, at: [x,z] } of album.finds) {

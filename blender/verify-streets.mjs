@@ -67,6 +67,49 @@ export async function verifyStreets(nodes, vertices, parks) {
     }
     const signals = placeTrafficSignals(collision.blocked)
     assert.ok(signals.some(s=>s.kind==='pedestrian') && signals.some(s=>s.kind==='vehicle'))
+    // Test the southern courtyard against the same oriented blocks as installArt.
+    const yawOf = n => n.rotation ? 2*Math.atan2(n.rotation[1],n.rotation[3]) : 0
+    for (const n of nodes.filter(n=>n.extras.block_size)) {
+      const [x,,z] = n.translation ?? [0,0,0]
+      const [w,d,h] = n.extras.block_size
+      const [sx,sy,sz] = n.scale ?? [1,1,1]
+      collision.box(x,z,w*Math.abs(sx),d*Math.abs(sz),h*Math.abs(sy),yawOf(n))
+    }
+    const entries = nodes.filter(n=>n.extras.south_entry)
+    const walks = nodes.filter(n=>n.extras.south_walk)
+    assert.equal(entries.length,14)
+    assert.equal(walks.length,14)
+    for (const house of [13,15]) for (let i=1;i<=7;i++) {
+      const id = house+'-'+i
+      const door = entries.find(n=>n.extras.south_entry===id)
+      const walk = walks.find(n=>n.extras.south_walk===id)
+      assert.ok(door?.extras.block_size && walk && !door.extras.skate_only && !walk.extras.skate_only, id)
+      const [x,,z] = walk.translation
+      const angle = yawOf(walk), c = Math.cos(angle), s = Math.sin(angle)
+      const depth = door.extras.block_size[1]
+      assert.ok(Math.cos(angle-yawOf(door))>.999999)
+      assert.ok(Math.hypot(x+s*depth/2-door.translation[0],z+c*depth/2-door.translation[2])<.001,id)
+      const [offset,length] = walk.extras.walk_end
+      const points = vertices(walk)
+      assert.ok(points.some(([u,,v])=>Math.abs(u-offset)<.001 && v>length-.25),id)
+      for (let t=depth+.40;t<length;t+=.19) {
+        const u = offset*(t-1.58)/(length-1.58)
+        assert.ok(!collision.blocked(x+s*t+c*u,z+c*t-s*u,0,.33),'Blocked walk '+id+' at '+t)
+      }
+    }
+    const {startSkate, southYard, updateSkate} = await server.ssrLoadModule('/src/sikeyrosa/skate.ts')
+    for (const hz of [30,60,120]) {
+      const board = Object.assign(startSkate(),southYard,{clearX:southYard.x,clearZ:southYard.z})
+      let spin = false
+      for (let frame=0;frame<4*hz;frame++) {
+        const action = board.air && !spin ? 'spin' : undefined
+        if (action) spin = true
+        updateSkate(board,{push:true,steer:0,reverse:false,action},1/hz,collision.blocked)
+      }
+      assert.ok(spin && board.landed && !board.air && !board.collision && board.x>618,'Yard run at '+hz+' fps')
+      assert.equal(board.last?.label,'Спин 360°')
+    }
+    console.log('Verified',entries.length,'entrances, clear paths and a rolling 360 at 30/60/120 fps')
     console.log('Verified', zebraMarkings.length, 'crossings,', marks.length, 'stripes,',
       seats.length, 'street benches and', courtSeats.length, 'skate park benches')
   } finally { await server.close() }

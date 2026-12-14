@@ -1,4 +1,4 @@
-import { skateSpots, type Skate } from './skate'
+import { skateSpots, southYard, type Skate } from './skate'
 import { challenges, medalFor, medals, type RideResult, type skateSession } from './skate-session'
 
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, useGrouping: false })
@@ -58,7 +58,8 @@ export function skateInterface(session: ReturnType<typeof skateSession>) {
     },
     update(board: Skate, now: number) {
       const spot = skateSpots.find(entry => Math.hypot(board.x - entry.at[0], board.z - entry.at[1]) <= 48)
-      set('skate-location', spot?.name ?? 'Улицы Озерков')
+      const inYard = Math.hypot(board.x - southYard.x, board.z - southYard.z) < 44
+      set('skate-location', spot?.name ?? (inYard ? southYard.name : 'Улицы Озерков'))
       set('skate-speed', String(Math.round(Math.abs(board.speed) * 3.6)))
       set('skate-score', String(session.score))
       set('skate-best', String(session.best))
