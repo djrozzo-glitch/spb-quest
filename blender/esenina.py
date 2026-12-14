@@ -164,6 +164,17 @@ def entry(parent,origin,yaw,no,label,door):
     obj=p.make('Парадная '+label+' • '+str(no),parent,pos,[3.02,2.08,2.74])
     obj.rotation_euler.z=yaw
 
+# Hand-placed marks for the detailed walls, where the normal ground-floor
+# decals are covered by the new stonework. Keep the grilles and doors clear.
+wordmarks=bpy.data.materials['Rave flyer wordmarks']
+spray_runs={
+    ('way/23375691',12):[(2,6,1.22,1.26,.91),(6.5,15,.53,2.25,.33),
+                          (8,9,1.01,1.20,.78),(13,16,1.56,1.22,.84),(18.5,1,.50,2.13,.37)],
+    ('way/105584194',22):[(2,7,1.03,1.00,.73)],
+    ('way/23375681',16):[(1.5,18,.50,2.32,.37),(7.5,10,.51,1.73,.35)],
+    ('relation/5464969',5):[(5.5,20,.50,2.25,.37)],
+}
+
 def elevation(key,start,end,bays,entries,balconies,style=0):
     data=buildings[key]
     ring=data['rings'][0]
@@ -278,6 +289,21 @@ def elevation(key,start,end,bays,entries,balconies,style=0):
             sign=1 if j<3 else -1
             p.tube(gas,(x+pitch*.47*sign,-.31,.24),(x+pitch*.47*sign,-.31,2.96),.04)
     p.tube(gas,(0,-.386,2.97),(width,-.386,2.97),.042)
+    for column,cell,bottom,w,high in spray_runs.get((key,start),[]):
+        x=column*pitch
+        if column%1==0:
+            # Centre on the actual pier. Loggias have wider windows.
+            def half_opening(j):
+                return min(pitch*.42,1.28 if j in balconies or style>=2 else .86)
+            left=x-pitch/2+half_opening(column-1)+.10
+            right=x+pitch/2-half_opening(column)-.10
+            assert right>left and column not in entries and column-1 not in entries
+            x=(left+right)/2
+            w=min(w,right-left)
+            high=min(high,w*.79)
+        u,v=(cell%6+.008)/6,(3-cell//6+.008)/4
+        p.face(wordmarks,[(x+dx*w,-.227,bottom+dz*high) for dx,dz in [(-.5,0),(.5,0),(.5,1),(-.5,1)]],
+               [(u+du*.984/6,v+dv*.984/4) for du,dv in [(0,0),(1,0),(1,1),(0,1)]])
     obj=p.make('Фасад '+label+' • '+str(start),housing,first)
     obj.rotation_euler.z=yaw
     obj['frontage']=key

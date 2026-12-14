@@ -63,7 +63,9 @@ function atlas(count: number, draw: (ctx: CanvasRenderingContext2D,index: number
       ctx.translate(i%columns*cellW,Math.floor(i/columns)*cellH)
       ctx.beginPath();ctx.rect(5,5,cellW-10,cellH-10);ctx.clip()
       ctx.translate(cellW/2,cellH/2)
+      ctx.save()
       draw(ctx,i,rng)
+      ctx.restore()
       ctx.globalCompositeOperation='destination-out'
       for (let dot=0;dot<780;dot++) {
         ctx.fillStyle=rng()>.80?'#000b':'#0004'
@@ -97,17 +99,50 @@ const emblems: Record<string,string> = {
   comet:'M-103 29C-60 -34 11 -52 63 -23M-82 32Q24 -22 88 8',
 }
 
+// Each technique occupies the same atlas cell, so changing lettering needn't
+// add scene materials or draw calls. Keep the texture transparent between strokes.
+function spray(ctx: CanvasRenderingContext2D, rng: ()=>number, paint: string, drips: boolean) {
+  ctx.save()
+  ctx.fillStyle=paint
+  for (let i=0;i<130;i++) {
+    ctx.globalAlpha=.12+.65*rng()
+    const x=(rng()-.5)*341, y=(rng()-.5)*113
+    const r=.4+Math.pow(rng(),4)*3
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill()
+  }
+  if (drips) for (let i=0;i<8;i++) {
+    const x=(rng()-.5)*277, h=32+rng()*38
+    ctx.globalAlpha=.42+rng()*.49
+    ctx.fillRect(x,12,1+rng()*1.7,h-12)
+    ctx.beginPath(); ctx.arc(x+1,h,1.9,0,Math.PI*2); ctx.fill()
+  }
+  ctx.restore()
+}
+
 function artistAtlas() {
   return atlas(artists.length,(ctx,index,rng)=>{
     const [artist,font,ink,outline,emblem]=artists[index]
     const scattered=['scratches','ink','splatter'].includes(emblem)
     const typographic=['steel','bars','stripes','signal','hazard','grid','circuit'].includes(emblem)
     const brush=['comet','disco','splatter'].includes(emblem)
-    ctx.rotate((index%5===0?-.11:(index%5-2)*.025))
+    const stack=['lightning','record','stripes','ink','peppermint'].includes(emblem)
+    const stencil=['steel','hazard','angle','grid'].includes(emblem)
+    const chrome=['sun','wave','iris','mouse','bubble'].includes(emblem)
+    const outlineOnly=['planet','signal','circuit','coil'].includes(emblem)
+    ctx.rotate(index%5===0?-.10:(index%5-2)*.041)
     ctx.lineJoin=ctx.lineCap='round'
+    if (chrome || brush || scattered || stack) spray(ctx,rng,ink,chrome || scattered)
+    if (brush || scattered) {
+      ctx.strokeStyle=outline
+      ctx.lineWidth=17
+      stroke(ctx,'M-151 25L-72 -31L-99 31L-32 -36L-45 33L42 -38L4 33L95 -29L58 34L149 -36L119 22')
+      ctx.lineWidth=5
+      ctx.strokeStyle=ink
+      stroke(ctx,'M-128 67Q-39 42 150 45L119 60M-123 -40L-144 -72L-118 -59L-102 -83L-95 -60L-63 -73L-80 -43')
+    }
     ctx.save()
-    ctx.globalAlpha=typographic?.77:.55
-    ctx.translate(typographic?0:(index%2?-77:78),typographic?-44:-26)
+    ctx.globalAlpha=typographic?.85:.69
+    ctx.translate(stack?-96:typographic?0:(index%2?-77:78),stack?-16:typographic?-50:-29)
     ctx.scale(typographic?.53:1,typographic?.49:.84)
     ctx.strokeStyle=outline
     ctx.lineWidth=typographic?14:12
@@ -131,26 +166,61 @@ function artistAtlas() {
       }
     }
     ctx.restore()
-    ctx.font=`${brush?'italic ':''}900 ${artist.length>16?50:artist.length>10?61:80}px "${font}", sans-serif`
-    ctx.textAlign='center';ctx.textBaseline='middle'
-    const glyphs=Array.from(artist,char=>({char,width:ctx.measureText(char).width}))
-    const span=glyphs.reduce((sum,glyph)=>sum+glyph.width,0)
-    ctx.scale(Math.min(1,326/span)*(emblem==='coil'?.87:1),brush?1.14:typographic?.85:1)
-    let pen=-span/2
-    for (const [j,{char,width}] of glyphs.entries()) {
+    const lines=stack && artist.includes(' ') ? [artist.slice(0,artist.lastIndexOf(' ')),artist.slice(artist.lastIndexOf(' ')+1)] : [artist]
+    for (const [row,label] of lines.entries()) {
       ctx.save()
-      ctx.translate(pen+width*.5,(typographic?23:10)+(scattered?Math.sin(j*2.7)*7:brush?Math.sin(j*.77)*4:0))
-      if (scattered || brush) ctx.rotate((rng()-.52)*(scattered?.28:.13))
-      ctx.strokeStyle=outline
-      ctx.lineWidth=typographic?7:scattered?9:13
-      ctx.strokeText(char,3,4)
-      ctx.fillStyle=ink
-      ctx.fillText(char,0,0)
-      ctx.strokeStyle='rgba(250,243,210,.43)'
-      ctx.lineWidth=typographic?.7:1.55
-      ctx.strokeText(char,0,-1)
+      const size=lines.length===2?68:brush?94:typographic?77:92
+      ctx.font=`${brush?'italic ':''}900 ${size}px "${font}", ${stencil?'monospace':'sans-serif'}`
+      ctx.textAlign='center';ctx.textBaseline='middle'
+      const glyphs=Array.from(label,char=>({char,width:ctx.measureText(char).width}))
+      const span=glyphs.reduce((sum,g)=>sum+g.width,0)
+      ctx.translate(lines.length===2 ? (row?-8:19):0,lines.length===2 ? (row?30:-29):typographic?15:6)
+      ctx.transform(1,0,brush?-.27:stack?-.18:chrome?-.11:0,1,0,0)
+      ctx.scale(Math.min(1.38,(lines.length===2?272:310)/span),1)
+      const gradient=ctx.createLinearGradient(0,-35,0,34)
+      gradient.addColorStop(0,'#fff6d8');gradient.addColorStop(.45,ink)
+      gradient.addColorStop(.51,outline);gradient.addColorStop(1,ink)
+      let pen=-span/2
+      const marks=glyphs.map(({char,width},j)=>{
+        const x=pen+width*.5
+        pen+=width
+        return {char,x,y:scattered?Math.sin(j*2.7)*7:brush?Math.sin(j*.77)*6:chrome?Math.sin(j)*4:0,
+          roll:scattered||brush||chrome?(rng()-.5)*(chrome?.16:.27):0}
+      })
+      // Separate passes give the whole word one connected silhouette.
+      for (const pass of [0,1,2]) for (const {char,x,y,roll} of marks) {
+        ctx.save()
+        ctx.translate(x,y)
+        ctx.rotate(roll)
+        if (pass===0) {
+          ctx.strokeStyle=chrome?'#ffe9b7':outlineOnly?'#1f192c':outline
+          ctx.lineWidth=chrome?23:outlineOnly?15:13
+          ctx.strokeText(char,4,5)
+        } else if (pass===1) {
+          ctx.strokeStyle=chrome?'#282337':outline
+          ctx.lineWidth=chrome?17:8
+          ctx.strokeText(char,0,0)
+        } else if (outlineOnly) {
+          ctx.strokeStyle=ink;ctx.lineWidth=3.6;ctx.strokeText(char,0,0)
+        } else {
+          ctx.fillStyle=chrome?gradient:ink
+          ctx.fillText(char,0,0)
+          if (chrome || brush) {
+            ctx.strokeStyle='#fff7d9bb';ctx.lineWidth=1.6;ctx.strokeText(char,-1,-1)
+          }
+        }
+        ctx.restore()
+      }
       ctx.restore()
-      pen+=width
+    }
+    if (stencil) {
+      ctx.save()
+      ctx.globalCompositeOperation='destination-out'
+      ctx.fillRect(-180,6,360,4)
+      for (let x=-131;x<151;x+=46) ctx.fillRect(x,-35,2.4,94)
+      ctx.restore()
+      ctx.strokeStyle=ink;ctx.lineWidth=5
+      stroke(ctx,'M-156 -52H-82M117 62H156V39M-152 34V62H-121')
     }
     if (emblem==='coil' || emblem==='bars' || emblem==='comet') {
       ctx.strokeStyle=ink;ctx.lineWidth=2.6
@@ -165,25 +235,35 @@ function fragmentAtlas() {
     const words=phrase.split(' ')
     const pivot=words.length>3?Math.ceil(words.length/2):words.join(' ').length>19?Math.ceil(words.length/2):words.length
     const lines=[words.slice(0,pivot).join(' '),words.slice(pivot).join(' ')].filter(Boolean)
-    const color=['#c9b991','#c6d6c6','#b18a8d','#d5d4bd'][index%4]
-    ctx.rotate((rng()-.56)*.24)
+    const color=['#ebd186','#a6ebdf','#f29593','#f4e3c9'][index%4]
+    const style=index%4
+    ctx.rotate((rng()-.56)*.22)
     ctx.lineCap=ctx.lineJoin='round'
+    if (style===2) spray(ctx,rng,color,false)
+    if (style===1 || style===3) {
+      ctx.strokeStyle=color;ctx.lineWidth=style===3?4:2.5
+      stroke(ctx,style===3?'M-141 59Q-81 40 127 48L85 59':'M-75 63Q44 48 137 50M-38 67L71 59')
+    }
     for (const [line,text] of lines.entries()) {
       ctx.save()
       const spacing=13.8
       const scale=Math.min(3.2,331/(text.length*spacing))
       ctx.translate((line===0?-1:12)-text.length*spacing*scale/2,lines.length===1?-20:-41+line*55)
-      ctx.scale(scale,3)
+      ctx.scale(scale,lines.length===1 ? 3.8 : 3)
       for (const [j,char] of Array.from(text).entries()) {
         const shape=letters[char]
         if (!shape) continue
         ctx.save()
         ctx.translate(j*spacing+(rng()-.6)*2.1,(rng()-.51)*4)
         ctx.rotate((rng()-.5)*.24)
-        ctx.transform(.90+rng()*.18,0,-.22+rng()*.25,1,0,0)
+        ctx.transform(.90+rng()*.18,0,(style===1?-.41:style===3?.08:-.15)+rng()*.13,1,0,0)
         ctx.strokeStyle=color
         ctx.globalAlpha=.74+rng()*.19
-        ctx.lineWidth=1.02+rng()*.95
+        ctx.lineWidth=[1.15,1.75,2.28,1.36][style]+rng()*.65
+        if (style===2) {
+          ctx.strokeStyle='#321e43';ctx.lineWidth+=1.3;stroke(ctx,shape)
+          ctx.strokeStyle=color;ctx.lineWidth-=1.3
+        }
         stroke(ctx,shape)
         if ((j+index)%7===0) {
           ctx.globalAlpha=.38;ctx.lineWidth=.62

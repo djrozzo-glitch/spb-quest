@@ -51,6 +51,7 @@ export function loggiaFacades(box: Box) {
     const bottom = .06, floor = (height-bottom) / levels
     const sections = Math.max(1,Math.round(length / 23.8))
     const segment = length/sections
+    const paintable: {left:number;right:number;low:number;high:number;depth:number}[] = []
     function band(material: T.Material, u: number, y: number, width: number, thick: number, depth: number, offset = 0) {
       box(material,a[0]+tx*u+nx*offset,y,a[1]+tz*u+nz*offset,width,thick,depth,yaw)
     }
@@ -69,6 +70,9 @@ export function loggiaFacades(box: Box) {
       const risalit=u+towerWidth/2, ribbon=u+towerWidth+galleries/2
       const bays=Math.max(2,Math.round(galleries/3.36))
       const glazed= galleries/bays
+      if (towerWidth>4.5) paintable.push({left:u+.1,right:risalit-.85,low:.58,high:2.26,depth:.12})
+      const pier = u+towerWidth+Math.floor(bays*.45)*glazed
+      paintable.push({left:pier+.18,right:pier+glazed-.12,low:.25,high:1.04,depth:.345})
       band(paint.upper,risalit,height-.11,towerWidth,.85,.155,.05)
       band(paint.roof,ribbon,height-.34,galleries,.32,.44,.28)
       band(concrete,risalit,height+.29,towerWidth+.12,.12,.43,.075)
@@ -101,6 +105,6 @@ export function loggiaFacades(box: Box) {
         band(wall,ribbon,base+(floor+2.42)/2,galleries,Math.max(.09,floor-2.42),.11,.079)
       }
     }
-    return true
+    return paintable
   }
 }

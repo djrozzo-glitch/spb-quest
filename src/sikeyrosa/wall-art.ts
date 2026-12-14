@@ -66,6 +66,7 @@ export function wallArt() {
   })
 
   const artMaterial = (map: T.Texture, name: string) => {
+    map.anisotropy = 4
     const material = new T.MeshStandardMaterial({ map, roughness: .97, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -1 })
     material.name = name

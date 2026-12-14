@@ -174,21 +174,27 @@ def create_kit(data):
             p.face(shade,[a,b,(ax+dy*.25,ay-dx*.25,h)])
         p.make('Grass • '+target.name,target,(x,y,0),[2.54,.68,.63])
 
-    def bench(target,x,y,side=1,solid=False):
+    def bench(target,x,y,side=1,solid=False,yaw=0,source=None):
         p=Parts()
+        if not solid:
+            p.box(shell,0,0,0,2.10,1.03,.08)
+        base=.058 if solid else .04
         for d in [-.185,-.092,0,.092,.185]:
             p.box(cedar,0,d,.49,1.76,.08,.048)
         for z in [.73,.843,.956]:
             p.box(cedar,0,.213*side,z,1.76,.04,.10)
         for u in [-.67,.67]:
             for v in [-.16,.16]:
-                p.tube(ink,(u,v,.044),(u,v,.45),.035)
-                p.box(ink,u,v,.06,.147,.14,.037)
+                p.tube(ink,(u,v,base+.02),(u,v,.45),.035)
+                p.box(ink,u,v,base+.0185,.147,.14,.037)
             p.box(ink,u,0,.436,.075,.49,.055)
             p.tube(ink,(u,.166*side,.36),(u,.239*side,1.0),.03)
             p.tube(ink,(u,-.19*side,.48),(u,-.19*side,.693),.02)
             p.tube(iron,(u,-.19*side,.693),(u,.19*side,.693),.02)
-        p.make('Bench • birch',target,(x,y,0),[1.76,.49,1] if solid else None)
+        seat=p.make('Bench • birch',target,(x,y,0),[1.76,.54,1] if solid else None)
+        seat.rotation_euler.z=yaw
+        if source:
+            seat['bench_id']=source
 
     def lamp(target,x,y,h):
         p=Parts()
@@ -247,7 +253,7 @@ def create_kit(data):
         if f['height']:
             lamp(props,f['x'],-f['z'],f['height'])
         else:
-            bench(props,f['x'],-f['z'])
+            bench(props,f['x'],-f['z'],yaw=f['yaw'],source=f['id'])
     for i,spot in enumerate(data['skateSpots']):
         target=parks[i]
         l,n,r,s=spot['area']

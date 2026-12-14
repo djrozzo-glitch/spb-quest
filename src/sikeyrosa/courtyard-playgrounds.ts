@@ -52,8 +52,14 @@ export function addCourtyards(box: Place, patch: Patch, collision: ReturnType<ty
       }
     const occupied: { x:number; z:number; w:number; d:number }[] = []
     function place(w: number,d: number, build: (part: Place, hit: (x:number,z:number,w:number,d:number,h:number)=>void,
-      mat: (w:number,d:number)=>void)=>void) {
-      const slot = candidates.find(([x,z]) => {
+      mat: (w:number,d:number)=>void)=>void, facePlay = false) {
+      // Check and reserve the rotated footprint, including the bin beside each bench.
+      const slots = facePlay ? candidates.slice(1).reverse() : candidates
+      const slot = slots.map(([x,z]) => {
+        const across = facePlay && Math.abs(x) > Math.abs(z)
+        const turn = !facePlay ? 0 : across ? Math.sign(x)*Math.PI/2 : z<0 ? Math.PI : 0
+        return {x,z,turn,w:across?d:w,d:across?w:d}
+      }).find(({x,z,w,d}) => {
         if (occupied.some(p=>Math.abs(p.x-x)<(p.w+w)/2+.8 && Math.abs(p.z-z)<(p.d+d)/2+.8)) return false
         return [-.5,0,.5].every(i => [-.5,0,.5].every(j => {
           const at = local(x+w*i,z+d*j)
@@ -62,14 +68,15 @@ export function addCourtyards(box: Place, patch: Patch, collision: ReturnType<ty
         }))
       })
       if (!slot) return false
-      const [x,z] = slot
-      occupied.push({x,z,w,d})
-      const part: Place = (material, u,h,v,wide,high,deep,turn=0,tilt=0) => {
-        const [px,pz] = local(x+u,z+v)
-        box(material,px,h,pz,wide,high,deep,yaw+turn,tilt)
+      const {x,z,turn} = slot
+      occupied.push(slot)
+      const point = (u:number,v:number) => local(x+Math.cos(turn)*u+Math.sin(turn)*v,z-Math.sin(turn)*u+Math.cos(turn)*v)
+      const part: Place = (material, u,h,v,wide,high,deep,angle=0,tilt=0) => {
+        const [px,pz] = point(u,v)
+        box(material,px,h,pz,wide,high,deep,yaw+turn+angle,tilt)
       }
       const hit = (u:number,v:number,wide:number,deep:number,h:number) =>
-        collision.box(...local(x+u,z+v),wide,deep,h,yaw)
+        collision.box(...point(u,v),wide,deep,h,yaw+turn)
       const mat = (wide: number, deep: number) => {
         const oval = (extra: number) => Array.from({length:24},(_,i) =>
           local(x+(wide/2+extra)*Math.cos(i*Math.PI/12),z+(deep/2+extra)*Math.sin(i*Math.PI/12)))
@@ -169,15 +176,17 @@ export function addCourtyards(box: Place, patch: Patch, collision: ReturnType<ty
       const a=local(island.x,island.z),b=local(neighbour.x,neighbour.z)
       if ([.3,.55,.8].every(t=>inArea([T.MathUtils.lerp(a[0],b[0],t),T.MathUtils.lerp(a[1],b[1],t)],area.rings))) path(a,b)
     }
-    for (let i=0;i<2;i++) place(2.6,1.7,(part,hit) => {
+    for (let i=0;i<2;i++) place(2.85,1.7,(part,hit) => {
+      part(edging,.15,.016,0,2.52,.04,.86)
       for (const x of [-.75,.75]) part(metal,x,.25,0,.085,.47,.42)
+      for (const x of [-.81,.81]) part(metal,x,.65,.215,.055,.49,.05)
       for (const z of [-.18,-.06,.06,.18]) part(oak,0,.46,z,1.94,.054,.107)
       for (const y of [.72,.88]) part(oak,0,y,.215,1.94,.12,.053)
       hit(0,0,1.95,.49,.94)
       part(color,1.19,.33,.06,.31,.62,.33)
       part(metal,1.19,.66,.06,.34,.052,.36)
       hit(1.19,.06,.33,.35,.67)
-    })
+    },true)
     if (Math.max(r-l,s-n)>25) for (let i=0;i<3;i++) place(3.85,1.8,(part,hit) => {
       part(edging,0,.115,0,3.10,.17,1.08)
       part(surfaces.sand,0,.201,0,2.88,.028,.91)

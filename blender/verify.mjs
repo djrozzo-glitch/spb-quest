@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
+import { verifyStreets } from './verify-streets.mjs'
 
 const read = path => readFileSync(new URL('../src/sikeyrosa/' + path, import.meta.url))
 const layout = JSON.parse(read('assets/district-layout.json'))
@@ -67,7 +68,8 @@ for (const kind of ['bank','rail']) {
     }
   }
 }
-for(const [l,n,r,s] of [[547,-98,588.4,-85.5],[861,-62,882.8,-50.8],[1085,-107,1122,-96.9]]) {
+const parks = [[547,-98,588.4,-85.5],[861,-62,882.8,-50.8],[1085,-107,1122,-96.9]]
+for(const [l,n,r,s] of parks) {
   const inside = item=>item.x>=l && item.x<=r && item.z>=n && item.z<=s
   assert.ok(layout.banks.some(inside))
   assert.equal(layout.rails.filter(inside).length,1)
@@ -75,4 +77,5 @@ for(const [l,n,r,s] of [[547,-98,588.4,-85.5],[861,-62,882.8,-50.8],[1085,-107,1
     vertices(node).some(([x,,z])=>close(x,l)&&close(z,n)))
   assert.ok(floor?.extras.skate_only)
 }
+await verifyStreets(nodes, vertices, parks)
 console.log('Verified',nodes.length,'objects,',gltf.images.length,'images,',layout.banks.length,'banks and',layout.rails.length,'rails')

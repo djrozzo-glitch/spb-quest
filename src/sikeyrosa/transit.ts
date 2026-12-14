@@ -139,10 +139,11 @@ export function addTransit(scene: T.Scene, collision: ReturnType<typeof createSt
     for (const offset of [-.14, -.045, .05, .145]) piece(group, slat, seatX, .486, -.39 + offset, seat, .047, .076)
     for (const y of [.78, .887]) piece(group, slat, seatX, y, -.65, seat, .076, .036)
     for (const offset of [-seat * .38, seat * .38]) {
-      piece(group, frame, seatX + offset, .267, -.38, .071, .43, .28)
-      piece(group, frame, seatX + offset, .69, -.679, .043, .48, .048)
+      piece(group, frame, seatX + offset, .267, -.38, .071, .402, .28)
+      piece(group, frame, seatX + offset, .437, -.51, .072, .055, .39)
+      piece(group, frame, seatX + offset, .67, -.679, .043, .50, .048)
     }
-    hit(seatX, -.42, seat, .45, .90)
+    hit(seatX, -.455, seat, .502, .93)
     piece(group, frame, -width * .333, 1.50, -.812, .55, .72, .074)
     piece(group, paper, -width * .333, 1.50, -.769, .50, .666, 1, plane)
     piece(group, frosted, 0, 2.433, 0, Math.min(2.2, width * .55), .025, .078)
