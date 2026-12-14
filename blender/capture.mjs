@@ -20,7 +20,7 @@ try {
   await writeFile(target+'geometry.bin','')
   await page.exposeFunction('sendData', async (file, content)=>{
     if (file==='geometry.bin') await appendFile(target+file, Buffer.from(content,'base64'))
-    else if (/^\d+\.(png|jpg)$/.test(file)) await writeFile(target+file,Buffer.from(content,'base64'))
+    else if (/^\d+\.(webp|jpg)$/.test(file)) await writeFile(target+file,Buffer.from(content,'base64'))
     else if(file==='scene.json') await writeFile(target+file,content)
     else throw new Error('Invalid capture path')
   })

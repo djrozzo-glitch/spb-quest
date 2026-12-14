@@ -112,7 +112,8 @@ def import_district(data):
             color = read(g['color'],3) if g['color'] and spec['colors'] else None
             idx = read(g['index'],3,np.uint32) if g['index'] else np.arange(len(xyz)).reshape(-1,3)
             # Strip the zero-area triangles of clipped road quads before editing.
-            valid = np.any(xyz[idx[:,1]]!=xyz[idx[:,2]],axis=1)
+            valid = np.all([np.any(xyz[idx[:,j]]!=xyz[idx[:,(j+1)%3]],axis=1)
+                            for j in range(3)],axis=0)
             idx = idx[valid]
             if not len(idx):
                 continue
@@ -137,8 +138,16 @@ def import_district(data):
         coords = np.concatenate(verts).astype('f')
         center = (coords.max(0)+coords.min(0))/2 if not prototype else np.zeros(3)
         indices = np.concatenate(faces).astype('i').ravel()
+        # Weld the triangle soup of facade panels. Preserve separate UVs and paint
+        # on each loop, so editing one corner never blends two storey colours.
+        loops = indices
+        if items[0].get('house'):
+            _, keep, remap = np.unique(coords,axis=0,return_index=True,return_inverse=True)
+            coords = coords[keep]
+            indices = remap.ravel()[loops].astype('i')
+            assert np.all(np.diff(np.sort(indices.reshape(-1,3),axis=1),axis=1)>0), name
         mesh = bpy.data.meshes.new(name)
-        mesh.vertices.add(count)
+        mesh.vertices.add(len(coords))
         mesh.vertices.foreach_set('co',(coords-center).astype('f').ravel())
         mesh.loops.add(len(indices))
         mesh.loops.foreach_set('vertex_index',indices)
@@ -150,12 +159,15 @@ def import_district(data):
         mesh.update(calc_edges=True)
         if any(data['materials'][it['material']]['map'] for it in items):
             layer = mesh.uv_layers.new(name='UVMap',do_init=False)
-            layer.data.foreach_set('uv',np.concatenate(uvs)[indices].astype('f').ravel())
+            layer.data.foreach_set('uv',np.concatenate(uvs)[loops].astype('f').ravel())
         if any(col is not None for col in colors):
             tint = np.ones((count,4),dtype='f')
             tint[:,:3] = np.concatenate([col if col is not None else np.ones_like(v)
                                           for col,v in zip(colors,verts)])
-            layer = mesh.color_attributes.new(name='Tint',type='BYTE_COLOR',domain='POINT')
+            if items[0].get('house'):
+                tint = tint[loops]
+            domain = 'CORNER' if items[0].get('house') else 'POINT'
+            layer = mesh.color_attributes.new(name='Tint',type='BYTE_COLOR',domain=domain)
             layer.data.foreach_set('color',tint.ravel())
         mesh.update()
         return link(name,mesh,target,center)

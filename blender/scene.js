@@ -94,7 +94,7 @@ export async function capture(){
         canvas.getContext('2d').drawImage(source,0,0)
         const alpha=m.transparent || m.alphaTest>0
         maps.set(source,files.length)
-        files.push({file:files.length+(alpha?'.png':'.jpg'),content:canvas.toDataURL(alpha?'image/png':'image/jpeg',.94).split(',')[1]})
+        files.push({file:files.length+(alpha?'.webp':'.jpg'),content:canvas.toDataURL(alpha?'image/webp':'image/jpeg',alpha ? .94 : .89).split(',')[1]})
       }
       mats.set(m,materials.length)
       map?.updateMatrix()
