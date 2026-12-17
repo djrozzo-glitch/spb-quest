@@ -10,6 +10,7 @@
 <body>
 <div id="view"><canvas id="street-map" aria-label="Вид улицы сверху" hidden></canvas></div>
 <main id="game">
+  <audio id="music" preload="none"></audio>
   <section id="intro" class="screen intro" aria-labelledby="title">
     <div class="intro-card">
       <div class="cover-logo">
@@ -23,6 +24,53 @@
         <button id="free-walk"><span>Прогулка</span><small>Пешком по району</small></button>
       </nav>
       <p id="fallback-notice" class="secondary" role="status" hidden>На этом устройстве включён вид сверху. Весь квест доступен на карте.</p>
+    </div>
+    <div id="music-menu">
+      <section id="player" aria-label="Саундтрек">
+        <div class="record" aria-hidden="true"></div>
+        <div class="song-label" aria-live="polite" aria-atomic="true">
+          <span id="song-artist"></span>
+          <strong id="song-title"></strong>
+        </div>
+        <div class="song-number" id="song-number"></div>
+        <div class="song-position">
+          <div class="waveform">
+            <svg id="song-wave" viewBox="0 0 216 20" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="playhead">
+                  <stop offset="0" stop-color="#6bedde"/>
+                  <stop offset="0" stop-color="#75688f"/>
+                </linearGradient>
+              </defs>
+              <path stroke="url(#playhead)" stroke-width="2"/>
+            </svg>
+            <input id="song-seek" type="range" min="0" step="1" value="0" aria-label="Перемотка">
+          </div>
+          <span id="song-time"></span>
+        </div>
+        <div class="transport">
+          <button id="song-prev" aria-label="Предыдущий трек" title="Предыдущий трек · B">
+            <svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM19 5v14L8 12z"/></svg>
+          </button>
+          <button id="song-toggle" aria-label="Включить музыку">
+            <svg viewBox="0 0 24 24"><path class="play-icon" d="M6 3.5v17l14-8.5z"/><path class="pause-icon" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+          </button>
+          <button id="song-next" aria-label="Следующий трек" title="Следующий трек · N">
+            <svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM5 5v14l11-7z"/></svg>
+          </button>
+          <button id="song-mute" aria-label="Выключить звук музыки">
+            <svg viewBox="0 0 24 24">
+              <path d="M2 9h4l6-5v16l-6-5H2z"/>
+              <g fill="none" stroke="currentColor" stroke-width="2">
+                <path class="speaker-icon" d="M15 8q4 4 0 8M18 5q7 7 0 14"/>
+                <path class="muted-icon" d="m15 9 6 6m-6 0 6-6"/>
+              </g>
+            </svg>
+          </button>
+          <input type="range" id="song-volume" min="0" max="100" step="1" value="34" aria-label="Громкость музыки">
+        </div>
+        <span id="song-error" role="status" hidden></span>
+      </section>
     </div>
     <footer class="credit">
         <span class="keyboard-hint"><kbd>↑ ↓</kbd> Выбор　 <kbd>Enter</kbd> Играть</span>
@@ -67,7 +115,7 @@
         <button id="skate-pause-button" aria-label="Пауза катания">Пауза <kbd>Esc</kbd></button>
       </div>
     </header>
-    <div class="minimap"><canvas id="skate-minimap" aria-label="Карта площадок"></canvas><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>
+    <div class="minimap"><canvas id="skate-minimap" aria-label="Карта площадок"></canvas><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a><div id="music-ride"></div></div>
     <section id="skate-attempt" aria-label="Текущее испытание" hidden>
       <div class="ride-attempt-head"><strong id="skate-attempt-name"></strong><time id="skate-attempt-time"></time></div>
       <p id="skate-attempt-guide"></p>
@@ -118,6 +166,7 @@
   <section id="skate-pause" class="screen modal" aria-labelledby="skate-pause-title" hidden>
     <div class="panel skate-panel">
       <h2 id="skate-pause-title">Пауза</h2>
+      <div id="music-pause"></div>
       <p>Свяжи трюки в линию. Если после приземления немного проехать, очки добавятся к счёту.</p>
       <div class="actions">
         <button id="skate-resume" class="skate-primary">Продолжить кататься</button>
@@ -142,6 +191,7 @@
       <details class="ride-controls">
         <summary>Управление и трюки</summary>
         <div class="skate-keyboard-guide">
+          <p>Музыка — H для паузы и продолжения, B и N для переключения треков.</p>
           <p>W — разгон, A/D — поворот. S тормозит, а после остановки включает задний ход. Пробел — олли, O — кикфлип, P — хилфлип, L — сальто, K — 360°. Shift + O — грэб.</p>
           <p>Для мэнуала отпусти разгон и удерживай Shift. T — отметить старт, R — вернуться, V — сменить камеру.</p>
         </div>

@@ -19,6 +19,7 @@ import type { SkateSky } from './sky'
 import { mappedCollision, type Blocked } from './street-collision'
 import './style.css'
 import './ride-style.css'
+import { soundtrack } from './soundtrack'
 
 const get = <Element extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as Element
 const sceneView = get('view')
@@ -38,6 +39,7 @@ const inspectButton = get<HTMLButtonElement>('inspect-button')
 const drawMap = districtMap()
 const ambience = streetAudio()
 const rideAudio = skateAudio()
+const music = soundtrack()
 const session = skateSession()
 const rideUI = skateInterface(session)
 const replay = skateReplay()
@@ -213,6 +215,7 @@ function screen(next: Mode) {
   redrawSkate = true
   ambience.walk(mode === 'walk')
   rideAudio.setActive(mode === 'skate')
+  music.screen(mode, skating)
   clearInput()
   for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== mode
   hud.hidden = mode !== 'walk'
@@ -671,7 +674,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
 
 window.addEventListener('keydown', event => {
   const code = event.code
+  if ((mode === 'intro' || mode === 'skate' || mode === 'skate-pause') && music.key(event)) return
   if (mode === 'intro' && !event.metaKey && !event.altKey && !event.ctrlKey) {
+    if (event.target instanceof HTMLInputElement && event.target.closest('#player')) return
     const choices = [get('start-skate'), get('start-quest'), get('free-walk')]
     if (code === 'ArrowUp' || code === 'ArrowDown') {
       event.preventDefault()

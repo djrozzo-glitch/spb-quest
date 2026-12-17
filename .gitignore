@@ -1,5 +1,6 @@
 node_modules
 dist/
+play/sikeyrosa-quest.html
 .DS_Store
 *.local
 
