@@ -9,6 +9,24 @@ export async function verifyStreets(nodes, vertices, parks) {
     const {createStreetCollision} = await server.ssrLoadModule('/src/sikeyrosa/street-collision.ts')
     const {asphaltStrips, stripeCorners, zebraMarkings, crossingWalkway, benchPlacement, placeTrafficSignals} =
       await server.ssrLoadModule('/src/sikeyrosa/street-layout.ts')
+    const {fitPaint, paintRun} = await server.ssrLoadModule('/src/sikeyrosa/rave-art.ts')
+    const {default:tiles} = await server.ssrLoadModule('/src/sikeyrosa/assets/spray.json')
+    assert.equal(new Set(tiles.map(t=>t.name)).size,8)
+    assert.equal(new Set(tiles.map(t=>t.style)).size,16)
+    for (const [width,height] of [[1,2],[2,1.3],[5,.8]]) {
+      const next = paintRun(2007)
+      const names = []
+      for (const [id,t] of tiles.entries()) {
+        const p = fitPaint(id,width,height)
+        assert.ok(p.u>=0 && p.v>=0 && p.u+p.w<=1 && p.v+p.h<=1, t.style)
+        assert.ok(p.width>0 && p.width<=width+1e-6 && p.height>0 && p.height<=height+1e-6)
+        assert.ok(Math.abs(p.width/p.height-t.w/t.h)<1e-6, 'Distorted artwork '+t.style)
+        const artist = tiles[next(width,height).id].name
+        assert.ok(!names.slice(-2).includes(artist), 'Adjacent pieces by '+artist)
+        names.push(artist)
+      }
+    }
+
     const marks = zebraMarkings.flatMap(m => m.stripes)
     for (const id of ['game/school-west','way/131620433','way/131620443','way/131620449']) {
       assert.ok(zebraMarkings.some(m => m.line.id===id && m.stripes.length>=14), 'Missing lanes at '+id)

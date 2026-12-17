@@ -832,5 +832,10 @@ requestAnimationFrame(animate)
 
 if (location.hash === '#skate') {
   const spot = new URLSearchParams(location.search).get('spot')
-  beginRide(spot === 'yard' ? southYard : spot === 'arches' ? {x:617.23,z:-121.22,yaw:-1.43527} : undefined)
+  const starts: Record<string, {x:number; z:number; yaw:number}> = {
+    yard: southYard,
+    arches: {x:617.23,z:-121.22,yaw:-1.43527},
+    aphex: {x:537.28,z:-120.60,yaw:1.45},
+  }
+  beginRide(spot && Object.hasOwn(starts,spot) ? starts[spot] : undefined)
 } else menuScene()

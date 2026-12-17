@@ -58,6 +58,13 @@ export async function installArt(world: ReturnType<typeof buildWorld>, view: Ret
     if (o.userData.parking_id != null) cars.add(o.userData.parking_id)
     if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial)) return
     const m = o.material
+    if (m.name === world.paint.name) {
+      // glTF V points down. The district atlas uses Three's bottom-left UVs.
+      const uv = o.geometry.getAttribute('uv')
+      for (let i=0; i<uv.count; i++) uv.setY(i,1-uv.getY(i))
+      o.material = world.paint
+      return
+    }
     if (m.name.startsWith('Крона')) {
       // Depth-writing, two-sided cutouts also cast leaf-shaped shadows.
       m.transparent = false

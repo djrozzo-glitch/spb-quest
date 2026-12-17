@@ -159,12 +159,12 @@ export function addPassages(scene: T.Scene, blocked: Blocked, art: ReturnType<ty
         strip.updateMatrix()
         moulding.setMatrixAt(segments++, strip.matrix)
       }
-      const tag = direction === 1 ? art.logo(index*5+2) : art.lyrics(index*3+9)
+      const tag = art.run(index*3397 + direction*4567)(Math.min(3.2,(right-left)*.31),.71)
       const face = plaqueGeometry.clone()
       const decalUV = face.getAttribute('uv')
       for (let k=0;k<decalUV.count;k++) decalUV.setXY(k,tag.u+tag.w*decalUV.getX(k),tag.v+tag.h*decalUV.getY(k))
-      const graffiti = new T.Mesh(face,tag.material)
-      graffiti.scale.set(Math.min(3.2,(right-left)*.31),.71,1)
+      const graffiti = new T.Mesh(face,art.material)
+      graffiti.scale.set(tag.width,tag.height,1)
       graffiti.position.set((right-left)*.27,cap-.48,side)
       graffiti.rotation.y = direction === -1 ? Math.PI : 0
       entry.add(graffiti)

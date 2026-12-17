@@ -1,0 +1,130 @@
+[
+  {
+    "name": "Aphex Twin",
+    "style": "Negative stencil",
+    "x": 79,
+    "y": 37,
+    "w": 344,
+    "h": 335
+  },
+  {
+    "name": "Aphex Twin",
+    "style": "Acid chrome",
+    "x": 535,
+    "y": 38,
+    "w": 470,
+    "h": 308
+  },
+  {
+    "name": "Aphex Twin",
+    "style": "Speed cut",
+    "x": 1054,
+    "y": 53,
+    "w": 454,
+    "h": 296
+  },
+  {
+    "name": "Daft Punk",
+    "style": "Disco throw-up",
+    "x": 1562,
+    "y": 43,
+    "w": 460,
+    "h": 322
+  },
+  {
+    "name": "Daft Punk",
+    "style": "Fat cap",
+    "x": 28,
+    "y": 428,
+    "w": 471,
+    "h": 318
+  },
+  {
+    "name": "Daft Punk",
+    "style": "Sketch outline",
+    "x": 535,
+    "y": 429,
+    "w": 469,
+    "h": 322
+  },
+  {
+    "name": "The Prodigy",
+    "style": "Pest control",
+    "x": 1101,
+    "y": 419,
+    "w": 373,
+    "h": 339
+  },
+  {
+    "name": "The Prodigy",
+    "style": "Pill",
+    "x": 1550,
+    "y": 501,
+    "w": 484,
+    "h": 183
+  },
+  {
+    "name": "The Prodigy",
+    "style": "Toxic stencil",
+    "x": 23,
+    "y": 796,
+    "w": 470,
+    "h": 324
+  },
+  {
+    "name": "Tiësto",
+    "style": "Wing fade",
+    "x": 557,
+    "y": 797,
+    "w": 414,
+    "h": 336
+  },
+  {
+    "name": "Tiësto",
+    "style": "Trance tag",
+    "x": 1032,
+    "y": 805,
+    "w": 462,
+    "h": 318
+  },
+  {
+    "name": "Tiësto",
+    "style": "Roller",
+    "x": 1553,
+    "y": 873,
+    "w": 473,
+    "h": 174
+  },
+  {
+    "name": "Gorillaz",
+    "style": "Drip tag",
+    "x": 17,
+    "y": 1245,
+    "w": 481,
+    "h": 186
+  },
+  {
+    "name": "Nine Inch Nails",
+    "style": "Industrial stencil",
+    "x": 554,
+    "y": 1212,
+    "w": 429,
+    "h": 262
+  },
+  {
+    "name": "Jamiroquai",
+    "style": "Bubble",
+    "x": 1054,
+    "y": 1275,
+    "w": 460,
+    "h": 144
+  },
+  {
+    "name": "Linkin Park",
+    "style": "Hybrid stencil",
+    "x": 1564,
+    "y": 1271,
+    "w": 469,
+    "h": 144
+  }
+]

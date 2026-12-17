@@ -358,6 +358,16 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
   const { finishFacade } = facadeMaterials(sky.windows)
   const loggias = loggiaFacades(box)
   const art = wallArt()
+  // Place the same paint material on walls running in any direction.
+  function stamp(a: Point, b: Point, low: number, high: number, run: ReturnType<typeof art.run>) {
+    const length = Math.hypot(b[0]-a[0], b[1]-a[1])
+    if (length < .1 || high <= low) return
+    const tile = run(length,high-low)
+    const [x,z] = atFraction(a,b,.5 - tile.width / (2*length))
+    const [tx,tz] = atFraction(a,b,.5 + tile.width / (2*length))
+    const y = (low+high-tile.height)/2, top = y+tile.height
+    quad(art.material, [[x,y,z],[tx,y,tz],[tx,top,tz],[x,top,z]],tile.w,tile.h,tile.u,tile.v)
+  }
   for (const [i, barrier] of barriers.entries()) {
     if (barrier.kind !== 'wall' || barrier.height < .68) continue
     const [x,z] = barrier.a, [tx,tz] = barrier.b
@@ -365,14 +375,13 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
     if (length < 2.45) continue
     const dx=(tx-x)/length,dz=(tz-z)/length
     const panels=Math.max(1,Math.floor(length/5.05))
+    const front = art.run(i*104729), back = art.run(i*17417+13579)
     for (let panel=0; panel<panels; panel++) for (const side of [-1,1]) {
       const centre=(panel+.5)*length/panels, half=Math.min(length/panels*.42,2.1)*side
       const lift=side*(barrier.thickness/2+.011)
-      const left: Vertex=[x+dx*(centre-half)-dz*lift,.08,z+dz*(centre-half)+dx*lift]
-      const right: Vertex=[x+dx*(centre+half)-dz*lift,.08,z+dz*(centre+half)+dx*lift]
-      const top=Math.min(barrier.height-.07,1.45)
-      const ink=art.music(i*7+panel*13+(side===1?9:0))
-      quad(ink.material,[left,right,[right[0],top,right[2]],[left[0],top,left[2]]],ink.w,ink.h,ink.u,ink.v)
+      const left: Point=[x+dx*(centre-half)-dz*lift,z+dz*(centre-half)+dx*lift]
+      const right: Point=[x+dx*(centre+half)-dz*lift,z+dz*(centre+half)+dx*lift]
+      stamp(left,right,.08,Math.min(barrier.height-.07,1.45),side>0?front:back)
     }
   }
   const highlightedWalls: Record<string, readonly [face: number, along: number, design: number][]> = {
@@ -424,11 +433,13 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
           face(atFraction(a,b,lo),atFraction(a,b,hi),.032,.22,concrete)
         }
       }
-      const tag=art.lyrics((seed+Math.floor(passage.from[0]*2))>>>0)
-      const [left,right]=[passage.inside[1]*.70+passage.inside[0]*.30,
-        passage.inside[1]*.36+passage.inside[0]*.64].map(t=>throughPoint(passage,t,half-.012))
-      quad(tag.material,[[left[0],.65,left[1]],[right[0],.65,right[1]],
-        [right[0],1.53,right[1]],[left[0],1.53,left[1]]],tag.w,tag.h,tag.u,tag.v)
+      const [start,end] = passage.inside
+      for (const side of [-1,1]) {
+        const at = (t: number) => throughPoint(passage,start+(end-start)*t,side*(half-.019))
+        // Horizontal tangent crossed with up must point back into the tunnel.
+        stamp(at(.5+.18*side),at(.5-.18*side),.73,Math.min(cap-.3,2.38),
+          art.run(seed+Math.floor(passage.from[0]*2)+side*7589))
+      }
       if (roofCorners && roofFaces) for (let j=0;j<roofFaces.count;j+=3) {
         const tri:Point[]=[j,j+1,j+2].map(k=>roofFaces.getX(k)).map(k=>[roofCorners.getX(k),roofCorners.getZ(k)])
         const [first,...edges]=clipPassageFace(passage,tri).map(([x,z]):Vertex=>[x,cap,z])
@@ -484,6 +495,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
             const upperLeft: Vertex = [left[0], top, left[2]]
             quad(mat, [left, right, upperRight, upperLeft], w, h, u, v)
           }
+          const run = art.run(ink)
           if (!openings.length && !reconstructed && (curated || apt && ink % (frontage ? 13 : 33) === 0)) {
             const design = curated?.[2] ?? (ink >>> 6) % 6
             const cells = design === 5 || length / units > 3.75 ? 1 : Math.min(units, 2)
@@ -494,23 +506,19 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
             const low = floor + .12+random()*.46, high = Math.min(floor+storyHeight*.95,low+width*(.62+random()*.38))
             if (high - low > 1) {
               painted = { first, last: first + cells }
-              const { material: mural, u, v, w, h } = art.mural(design)
-              decal(mural, center - width / 2, center + width / 2, low, high, .013, u, v, w, h)
+              const tile = run(width,high-low,[1,3,6,9,4,0][design])
+              const base = (low+high-tile.height)/2
+              decal(art.material,center-tile.width/2,center+tile.width/2,base,base+tile.height,.013,tile.u,tile.v,tile.w,tile.h)
             }
           }
           function piece(j:number, left:number, right:number, low:number, high:number, depth:number) {
-            const song=art.music(ink+j*17)
             const tier=(ink+j)%4
-            const width=Math.min(5.36,(right-left)*((tier===2?.61:.79)+random()*.2))
-            const hgt=Math.min(high-low,width*(.45+random()*.16))
-            const a=left+(right-left-width)*random()
+            const width=Math.min(5.36,(right-left)*((tier===2?.66:.79)+random()*.2))
+            const tile=run(width,(high-low)*(.72+random()*.26))
+            const a=left+(right-left-tile.width)*random()
             const rise=[.07,.42,.78,.02][tier]+random()*.19
-            const base=low+(high-low-hgt)*rise
-            decal(song.material,a,a+width,base,base+hgt,depth,song.u,song.v,song.w,song.h)
-            if (base-low>.68 && random()<.24) {
-              const tag=art.tag((ink>>>12)+j)
-              decal(tag.material,left,left+1.14,low,low+.65,depth,tag.u,tag.v,tag.w,tag.h)
-            }
+            const base=low+(high-low-tile.height)*rise
+            decal(art.material,a,a+tile.width,base,base+tile.height,depth,tile.u,tile.v,tile.w,tile.h)
           }
           if (reconstructed) {
             for (const [j,p] of reconstructed.entries()) piece(j,p.left,p.right,p.low,p.high,p.depth)
@@ -836,9 +844,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
       const ink = magazines[(slot * 7 + shelf * 4) % magazines.length]
       box(ink, x - 1.12 + slot * .25, 1.07 + shelf * .40, z + .96, .17, .22, .012)
     }
-    const ink = art.music(Math.abs(Math.round(x)) + 7)
-    quad(ink.material,[[x+1.26,.42,z-.933],[x-1.26,.42,z-.933],
-      [x-1.26,1.67,z-.933],[x+1.26,1.67,z-.933]],ink.w,ink.h,ink.u,ink.v)
+    stamp([x+1.26,z-.933],[x-1.26,z-.933],.42,1.76,art.run(Math.round(x*999)))
     const sign = new T.Mesh(crownGeometry, new T.MeshBasicMaterial({ map: labelTexture(title, '#fff3d7', color) }))
     sign.position.set(x, 2.21, z + .95)
     sign.scale.set(2.75, .33, 1)
@@ -882,7 +888,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const updateSpirits = buildSpirits(scene)
   return {
-    scene, markers, originals, furniture, collision, sportCollision, skatePavement: terrain.path, finds: yardProps.finds,
+    scene, markers, originals, paint: art.material, furniture, collision, sportCollision, skatePavement: terrain.path, finds: yardProps.finds,
     blocked(x: number,z: number,y?: number,radius?: number) {
       return collision.blocked(x,z,y,radius) || (bright && sportCollision.blocked(x,z,y,radius))
     },

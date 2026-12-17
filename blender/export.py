@@ -9,6 +9,11 @@ from tempfile import TemporaryDirectory
 ASSETS=Path(__file__).resolve().parents[1]/'src/sikeyrosa/assets'
 if not bpy.app.background:
     raise RuntimeError('Run the exporter with blender -b on a saved file. It toggles the render-only bevels.')
+# The renderer shares its inline WebP with the district. Export the UVs and
+# material slot, leaving the full-resolution image packed only in the .blend.
+ink=bpy.data.materials['Rave flyer wordmarks']
+for node in list(ink.node_tree.nodes):
+    if node.type=='TEX_IMAGE': ink.node_tree.nodes.remove(node)
 web=bpy.data.collections['WEB']
 sport=bpy.data.collections['Skate']
 layout={'houses':[],'banks':[],'rails':[]}
@@ -52,6 +57,9 @@ with TemporaryDirectory() as tmp:
     raw=path.read_bytes()
     size=struct.unpack_from('<I',raw,12)[0]
     meta=json.loads(raw[20:20+size])
+    slot=next(i for i,m in enumerate(meta['materials']) if m['name']==ink.name)
+    panels=[p for m in meta['meshes'] for p in m['primitives'] if p.get('material')==slot]
+    assert panels and all('TEXCOORD_0' in p['attributes'] for p in panels)
     assert len(meta['meshes'])>=len(layout['banks'])
     assert all('bufferView' in img for img in meta['images'])
     assert all('skate_only' in node.get('extras',{}) for node in meta['nodes'] if 'mesh' in node)
