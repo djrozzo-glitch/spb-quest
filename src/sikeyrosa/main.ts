@@ -18,6 +18,7 @@ import { skateAudio } from './skate-audio'
 import type { SkateSky } from './sky'
 import { mappedCollision, type Blocked } from './street-collision'
 import './style.css'
+import './ride-style.css'
 
 const get = <Element extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as Element
 const sceneView = get('view')
@@ -94,7 +95,7 @@ const touchRide = skateTouch(get('skate-touch'), () => mode === 'skate', queueTr
 
 try {
   const settings = JSON.parse(localStorage.getItem('sikeyrosa-skate-settings') ?? '{}')
-  if (['day', 'overcast', 'dusk'].includes(settings.sky)) weatherControl.value = settings.sky
+  if (settings.lighting === 2 && ['evening', 'day', 'overcast', 'dusk'].includes(settings.sky)) weatherControl.value = settings.sky
   if (cameraModes.includes(settings.camera)) cameraControl.value = settings.camera
   if (typeof settings.audio === 'boolean') audioControl.checked = settings.audio
 } catch { /* Defaults still work without browser storage. */ }
@@ -102,7 +103,7 @@ rideAudio.setEnabled(audioControl.checked, false)
 
 function saveRideSettings() {
   try { localStorage.setItem('sikeyrosa-skate-settings', JSON.stringify({
-    sky: weatherControl.value, camera: cameraControl.value, audio: audioControl.checked,
+    lighting: 2, sky: weatherControl.value, camera: cameraControl.value, audio: audioControl.checked,
   })) } catch { /* Settings still apply for the current visit. */ }
 }
 const rideCamera = () => cameraControl.value as SkateCamera
@@ -216,6 +217,8 @@ function screen(next: Mode) {
   for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== mode
   hud.hidden = mode !== 'walk'
   rideHud.hidden = mode !== 'skate'
+  sceneView.classList.toggle('riding', mode === 'skate')
+  rideHud.classList.remove('keyboard-ride')
   if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock()
   if (mode === 'walk') refreshObjective()
   else if (mode === 'skate') sceneView.focus({ preventScroll: true })
@@ -274,12 +277,16 @@ function resetRide(index: number, challenge?: Challenge, marker?: typeof startMa
   nextMap = 0
 }
 
-function beginRide(marker?: typeof startMarker) {
-  toggleSkate(true)
+function loadRider() {
   void rideView?.loadDefault().then(() => {
     if (rideView) lighting(rideView.rider)
     redrawSkate = true
   })
+}
+
+function beginRide(marker?: typeof startMarker) {
+  toggleSkate(true)
+  loadRider()
   if (webglAvailable) setView(false)
   session.reset()
   startMarker = marker
@@ -333,8 +340,29 @@ function closeReplay() {
   screen(source)
 }
 
+const cover = startSkate()
+function menuScene() {
+  if (!rideView || !world) return
+  if (webglAvailable && overhead) setView(false)
+  world.setSkating(true,'evening')
+  rideView.root.visible = true
+  loadRider()
+}
+
+function coverCamera() {
+  // Leave the left of the park open for the menu, even on a narrow phone.
+  rideView?.render(camera, cover, 0, 0, true)
+  const narrow = camera.aspect < 1
+  const offset = Math.atan((narrow ? .56 : .42) * camera.aspect * .625)
+  const distance = narrow ? 3.65 : 2.45
+  const facing = .56
+  camera.position.set(cover.x - distance*Math.cos(facing), .64, cover.z - distance*Math.sin(facing))
+  camera.rotation.set(narrow ? -.03 : .115, -Math.PI/2 - facing + offset, 0, 'YXZ')
+}
+
 function backToMenu() {
   toggleSkate(false)
+  menuScene()
   quest = false
   player.x = spawn[0]; player.z = spawn[1]; player.y = 1.66
   player.yaw = Math.PI / 2; player.pitch = -.055
@@ -623,6 +651,9 @@ sceneView.addEventListener('pointermove', event => {
   drag.x = event.clientX; drag.y = event.clientY
 })
 window.addEventListener('pointerdown', () => { if (mode === 'skate') rideAudio.unlock() })
+window.addEventListener('pointermove', event => {
+  if (mode === 'skate' && event.pointerType === 'mouse') rideHud.classList.remove('keyboard-ride')
+})
 sceneView.addEventListener('lostpointercapture', event => {
   if (drag?.id === event.pointerId) drag = undefined
 })
@@ -640,11 +671,24 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-m
 
 window.addEventListener('keydown', event => {
   const code = event.code
+  if (mode === 'intro' && !event.metaKey && !event.altKey && !event.ctrlKey) {
+    const choices = [get('start-skate'), get('start-quest'), get('free-walk')]
+    if (code === 'ArrowUp' || code === 'ArrowDown') {
+      event.preventDefault()
+      const i = choices.indexOf(document.activeElement as HTMLElement)
+      choices[((i < 0 ? 0 : i) + (code === 'ArrowUp' ? 2 : 1)) % 3].focus()
+    } else if (code === 'Enter' && document.activeElement === document.body && !event.repeat) {
+      event.preventDefault()
+      choices[0].click()
+    }
+    return
+  }
   if (mode === 'skate') {
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (!event.repeat) rideAudio.unlock()
     if (arrows.has(code)) {
       event.preventDefault()
+      rideHud.classList.add('keyboard-ride')
       held.add(code)
       return
     }
@@ -653,6 +697,7 @@ window.addEventListener('keydown', event => {
       event.target.matches(':focus-visible') && !event.target.closest('[hidden]')) return
     if (trick) {
       event.preventDefault()
+      rideHud.classList.add('keyboard-ride')
       if (!event.repeat) queueTrick(trick)
       return
     }
@@ -748,7 +793,8 @@ function animate(now: number) {
     }
   }
   if (renderer && world && !overhead && webglAvailable && (!skating || mode === 'skate' || film?.playing || redrawSkate)) {
-    if (film) {
+    if (mode === 'intro') coverCamera()
+    else if (film) {
       const sample = replay.sample(film.time)
       if (sample) rideView?.render(camera, sample, -.68 + film.time * .061, delta, !film.playing || redrawSkate, 'low')
     } else if (skating) rideView?.render(camera, board, orbit, mode === 'skate' ? delta : 0, false, rideCamera())
@@ -756,7 +802,7 @@ function animate(now: number) {
       camera.position.set(player.x, player.y, player.z)
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
     }
-    world.update(pose, now / 1000)
+    world.update(mode === 'intro' ? cover : pose, now / 1000)
     visibleBlocks?.(camera.position.x, camera.position.z)
     world.sky.update(camera, now / 1000)
     renderer.render(world.scene, camera)
@@ -780,5 +826,6 @@ function animate(now: number) {
 requestAnimationFrame(animate)
 
 if (location.hash === '#skate') {
-  beginRide(new URLSearchParams(location.search).get('spot') === 'yard' ? southYard : undefined)
-}
+  const spot = new URLSearchParams(location.search).get('spot')
+  beginRide(spot === 'yard' ? southYard : spot === 'arches' ? {x:617.23,z:-121.22,yaw:-1.43527} : undefined)
+} else menuScene()

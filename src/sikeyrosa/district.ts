@@ -38,7 +38,7 @@ export function extent(points: readonly Point[]): [number, number, number, numbe
   return [x0, z0, x1, z1]
 }
 
-export const buildingPassages = groundPassages(district.buildings,district.lines,inArea)
+export const buildingPassages = groundPassages(district.buildings,district.lines,inArea,district.bounds)
 
 const blockers = [...district.buildings.filter(b => b.kind !== 'roof' && b.kind !== 'canopy'),
   ...district.areas.filter(a => a.kind === 'water')]

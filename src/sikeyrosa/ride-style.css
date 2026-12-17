@@ -1,0 +1,312 @@
+@font-face {
+  font-family: Russo;
+  src: url('@fontsource/russo-one/files/russo-one-cyrillic-400-normal.woff2?inline') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+  font-display: swap;
+}
+@font-face {
+  font-family: Russo;
+  src: url('@fontsource/russo-one/files/russo-one-latin-400-normal.woff2?inline') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+2191, U+2193, U+2212;
+  font-display: swap;
+}
+
+:root {
+  --type: Russo, Impact, system-ui, sans-serif;
+  --ink: #fffaf0;
+  --muted: #dad7eb;
+  --night: #100e20;
+  --panel: #151328f5;
+  --line: #9389bb50;
+  --amber: #ffad35;
+  --aqua: #6bedde;
+  --print: repeating-linear-gradient(123deg,transparent 0 3px,#3c174010 3px 4px);
+  --brush: polygon(0 6%,6% 3%,3% 1%,32% 3%,65% 0,97% 2%,93% 5%,100% 6%,98% 14%,99% 21%,97% 28%,99% 30%,97.5% 34%,99% 49%,96% 51%,99% 54%,97% 63%,99% 70%,97% 84%,98% 93%,89% 93%,96% 97%,41% 99%,15% 96%,2% 100%,4% 92%,0 89%,2% 81%,0 80%,2% 75%,.5% 50%,3% 48%,1% 46%,2% 32%,0 25%,2% 18%);
+  background: var(--night);
+}
+#skate-hud, #skate-desk, #skate-pause, #skate-result, #skate-replay {
+  --ride-accent: var(--amber);
+  --ride-dark: var(--night);
+  --ride-surface: #121025eb;
+}
+#intro {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 0;
+  align-items: center;
+  isolation: isolate;
+  background: linear-gradient(90deg, #0d0a21ef, #1d1535bd 26%, #21123938 51%, transparent 66%),
+    linear-gradient(0deg,#0d0c20ab,transparent 24%);
+}
+#intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle,#9b8bea40 .85px,transparent 1.15px) 0 0/5px 5px;
+  mask-image: linear-gradient(100deg,#000 1%,transparent 44%);
+}
+.intro-card {
+  --unit: min(1vw,1.56dvh);
+  margin-left: max(7vw, env(safe-area-inset-left));
+  padding-block: 2rem;
+  width: min(83vw, 41rem);
+  font-family: var(--type);
+}
+.cover-logo {
+  width: max-content;
+  transform-origin: left bottom;
+  transform: rotate(-4deg) skewX(-14deg);
+  position: relative;
+  filter: drop-shadow(.04em .065em #0d0920);
+  font-size: clamp(3rem,9.3 * var(--unit),9.8rem);
+  text-transform: uppercase;
+  margin-bottom: .48em;
+  user-select: none;
+}
+.cover-logo::before {
+  content: "";
+  position:absolute;
+  z-index:-1;
+  inset: 23% -3% 22% -7%;
+  transform: rotate(-4deg);
+  background: var(--print), #14978f;
+  clip-path: var(--brush);
+}
+#title {
+  margin: 0;
+  font: inherit;
+  line-height: .87;
+  letter-spacing: -.055em;
+  background: radial-gradient(circle,#1d12367a .5px,transparent 1px) 0 0/5px 7px,
+    linear-gradient(170deg,white 14%,#f9f8ef 56%,#c9c4d2);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: .008em white;
+}
+.district-name { margin-left:.36em; font-size: .14em; letter-spacing: .31em; }
+.cover-sub { display:flex; align-items:center; justify-content: flex-end; gap:.3em; font-size:.211em; letter-spacing:.08em; }
+.cover-sub span { padding:.09em .4em; background:var(--night); }
+.cover-sub b { color:var(--night); background:var(--print),var(--amber); padding:.03em .32em; font-size:1.26em; font-weight:400; }
+.mode-list { width: clamp(18rem,32 * var(--unit),33rem); max-width:100%; display:grid; gap: .3rem; }
+.mode-list button {
+  position:relative;
+  display:grid;
+  justify-items:start;
+  align-content:center;
+  gap:.03rem;
+  padding: .36em 1.1em;
+  background:linear-gradient(90deg,#090818f2,#100d21d6 64%,#17102c30 98%,transparent);
+  border:0;
+  border-left: .13em solid #9873c0;
+  border-radius:0;
+  font: 400 clamp(1.16rem,2.4 * var(--unit),2.65rem)/1.05 var(--type);
+  text-transform:uppercase;
+  text-align:left;
+  transition:transform .13s;
+}
+.mode-list button span { transform:skewX(-11deg); }
+.mode-list button small { font:600 clamp(.74rem,1.16 * var(--unit),1.08rem)/1.4 system-ui; color: #d3cede; text-transform:none; }
+.mode-list:not(:has(:hover, :focus-visible)) #start-skate,
+.mode-list button:is(:hover, :focus-visible) {
+  background: var(--print),linear-gradient(90deg,#ff842b,#ffbb3b);
+  clip-path:var(--brush);
+  color:#171026;
+  transform: translateX(.36em) skewX(-7deg);
+  border-color:transparent;
+}
+.mode-list:not(:has(:hover, :focus-visible)) #start-skate::after,
+.mode-list button:is(:hover, :focus-visible)::after { content:"»"; position:absolute; right:.63em; top:50%; transform:translateY(-56%); font-size:1.4em; }
+.mode-list button:is(:hover, :focus-visible) small, .mode-list:not(:has(:hover, :focus-visible)) #start-skate small { color:#291631; }
+.credit {
+  margin:0;
+  align-items:center;
+  font-size:clamp(.65rem,1.1vw,.86rem);
+  padding: .88rem 4vw max(.88rem,env(safe-area-inset-bottom));
+  background:#080717cc;
+  border-top: 1px solid var(--line);
+}
+.credit a { color:#d5cfe3; text-decoration:none; }
+.credit a:hover { color:var(--amber); text-decoration:underline; }
+.credit .keyboard-hint { margin:0 auto 0 0; color:white; font:400 .85rem var(--type); text-transform:uppercase; }
+kbd, .hud-buttons kbd { color:#141023; background:#e9e7ef; opacity:1; padding:.1em .33em; border-radius:.18em; font: 750 .86em system-ui; }
+@media (max-aspect-ratio: 1/1) {
+  .intro-card { --unit: 1.48vw; margin-left:5vw; }
+  .cover-logo { font-size: 15vw; margin-bottom: 12dvh; }
+  .mode-list { max-width:min(63vw,22rem); }
+  .mode-list button { padding:.78rem .75rem; }
+  .mode-list button small { max-width:90%; }
+  .credit { justify-content:center; gap:.4rem .8rem; }
+  .credit .keyboard-hint { display:none; }
+}
+@media (max-height: 520px) {
+  .intro-card { padding-block: 1.2rem .7rem; }
+  .mode-list button { padding-block:.31rem; }
+  .cover-logo { margin-bottom:.22em; }
+  .credit { padding-block:.4rem; }
+}
+@media (prefers-reduced-motion: reduce) { .mode-list button { transition:none; } }
+
+/* In-game readouts and the skate desk share the ink and accent colours. */
+.modal { background: linear-gradient(105deg,#0b071ae6,#17112883 58%,#120c2066); }
+.panel, .ride-replay-strip, .objective, .location, .minimap {
+  border-radius:0;
+  background:var(--panel);
+  border-color:var(--line);
+  border-top: 3px solid var(--aqua);
+}
+.panel {
+  background: radial-gradient(ellipse at 2% 2%,#4b325646,transparent 58%),var(--panel);
+  padding:clamp(1rem,2.4vw,2rem);
+  scrollbar-color: #926bb1 var(--night);
+  box-shadow: .45rem .45rem 0 #09071780;
+}
+.panel h2, .ride-replay-strip h2 {
+  font-family: var(--type);
+  font-weight:400;
+  transform:skewX(-11deg);
+  text-transform: uppercase;
+  letter-spacing: -.035em;
+  text-shadow: .06em .06em #5c366b;
+  overflow-wrap:anywhere;
+}
+.panel h2 { font-size:clamp(1.7rem,3.8vw,3rem); }
+.panel h2::after { content:""; display:block; margin-top:.13em; width:2.1em; height:.12em; background:var(--amber); clip-path:var(--brush); }
+.panel > p:not(.eyebrow):not(.secondary) { font-size:.94rem; line-height:1.41; color:var(--muted); }
+.panel button, .hud-buttons button, .ride-replay-strip button, .ride-settings select,
+#skate-practice button, #skate-attempt button, #hud button {
+  border-radius:0; border: 1px solid var(--line); background-color:#312949; color:var(--ink);
+  font-weight:700;
+}
+.panel button:not(.ride-challenge), .hud-buttons button, .ride-replay-strip button, .ride-settings label,
+#skate-practice button, #skate-attempt button, #hud button, .panel h3, .location strong {
+  font-family:var(--type); font-weight:400; text-transform:uppercase;
+}
+.panel button:not(.ride-challenge) { font-size:.84rem; padding:.46rem .8rem; }
+.panel button:is(.primary,.skate-primary), #hud button.primary, #skate-practice button.skate-primary {
+  background:var(--print), var(--amber);
+  color:var(--night);
+}
+.panel button:not(.ride-challenge):enabled:is(:hover,:focus-visible), .ride-replay-strip button:hover,
+#skate-hud button:not(:disabled):is(:hover,:focus-visible), #hud button:is(:hover,:focus-visible) {
+  color:var(--night); background:var(--aqua);
+}
+.panel .actions { margin-top:.85rem; gap:.36rem; }
+.ride-settings { border-top:1px solid var(--line); padding-top:.9rem; margin-top:.95rem; }
+.ride-settings label, #skate-pause h3, #skate-challenge-list h3 { font-size:.83rem; color:var(--aqua); }
+.ride-settings select { font:600 .91rem system-ui; }
+#skate-pause .skate-panel { width:min(42rem,100%); }
+#skate-pause h3 { margin-top:1rem; }
+#skate-pause .actions button { flex:auto; }
+#skate-pause .actions:first-of-type button:first-child { flex-basis:100%; text-align:left; font-size:1.1rem; }
+#skate-spots button, #skate-map-spots button { font-size:.76rem; flex:1; padding-inline:.37rem; }
+#skate-desk { justify-content:center; }
+#skate-desk .ride-challenge {
+  background:linear-gradient(123deg,#28233f,#19162d);
+  border-top:3px solid #45c8bd;
+  padding:.88rem;
+}
+#skate-challenge-list section:nth-child(2) .ride-challenge { border-color:#bd648f; }
+#skate-challenge-list section:nth-child(3) .ride-challenge { border-color:#a27dd5; }
+#skate-desk .ride-challenge strong { font:400 1.04rem/1.1 var(--type); transform:skew(-8deg); text-transform:uppercase; }
+#skate-desk .ride-challenge:is(:hover,:focus-visible) { background:var(--print),#72412c; border-color:var(--amber); }
+#skate-medal-count, .ride-replay-strip h2 { font-family:var(--type); text-transform:uppercase; }
+#skate-album-list li[data-found], #skate-attempt-progress { color:var(--aqua); }
+#skate-hud .location, .location, #skate-hud .minimap, #skate-practice, #skate-attempt, .skate-balance, .skate-help {
+  background:linear-gradient(115deg,#100d23f7,#1c152fda);
+  border:0;
+  border-left:3px solid var(--aqua);
+  border-radius:0;
+}
+.hud-buttons { gap:.22rem; }
+#skate-hud .hud-buttons button, .hud-buttons button {
+  background:#100e21dc;
+  transform:skewX(-8deg);
+  border:0;
+  padding-inline:.64rem;
+  font-size:.8rem;
+}
+.hud-buttons kbd { color:var(--amber); background:none; }
+.hud-buttons button:is(:hover,:focus-visible) kbd { color:inherit; }
+#skate-hud .minimap { border-left:0; border-bottom:2px solid #9163c2; }
+#skate-minimap { filter:hue-rotate(68deg) saturate(.77); }
+#skate-hud .location { transform:skewX(-8deg); border-left-color:var(--amber); }
+.skate-location strong, #skate-practice strong { font:400 .86rem var(--type); letter-spacing:.04em; color:var(--amber); text-transform:uppercase; }
+.skate-stats {
+  transform:skewX(-9deg);
+  background:linear-gradient(110deg,#090719ed,#17132dd6 68%,#21153036);
+  padding:.44rem 1.35rem .44rem .9rem;
+  font:400 .81rem var(--type);
+  text-transform:uppercase;
+  border:0;
+  border-left:.25rem solid var(--amber);
+  border-radius:0;
+  gap:.25rem .82rem;
+  max-width:min(36vw,30rem);
+}
+.skate-stats strong { color:var(--ink); font-weight:400; font-size:1.72rem; }
+#skate-score, #skate-trick { color: var(--amber); }
+.ride-best { color:var(--muted); margin:0; font:600 .71rem system-ui; }
+#skate-trick { font-weight:400; }
+#skate-trick[data-kind="lost"] {color:#ff8578;}
+#skate-practice { border-left-color:#b171ce; }
+#skate-practice span { color:#eeeafc; }
+#skate-hud #skate-practice button { font-size:.71rem; }
+.skate-help { font-size:.76rem; border:0; border-right:3px solid var(--aqua); padding:.56rem .8rem; color:#efeefe; line-height:1.7; }
+.skate-help kbd { background:#433858; color:white; }
+.skate-line {
+  background:none;
+  text-shadow: 0 .11em .04em #080713,0 0 .38em #080713;
+  font:400 1.18rem var(--type); text-transform:uppercase;
+  transform:translateX(-50%) skewX(-10deg);
+  max-width:32vw;
+}
+#skate-line-score, #skate-line-multiplier { font:400 clamp(1.66rem,3.5vw,3rem)/1 var(--type); }
+#skate-line-tricks { font-size:.87rem; }
+.skate-line progress { border:0; background:#090717d4; }
+.skate-line progress::-webkit-progress-bar { background:#090717d4; }
+.skate-line progress::-webkit-progress-value { background:var(--aqua); }
+.ride-attempt-head time { font:400 1.32rem var(--type); }
+#skate-stick { background:radial-gradient(circle,#9173bc80 0 42%,#221737b8 43% 64%,#17132bd6 65%); color:var(--ink); }
+#skate-stick[data-held] { border-color:var(--amber); }
+.skate-stick-knob { background:var(--aqua); border:0; }
+.skate-trick-buttons button { border-radius:.2rem; background:#191429e6; border-color:#b3abe4a8; }
+.skate-trick-buttons [data-trick="jump"] { background:var(--print),var(--amber); font:400 .94rem var(--type); text-transform:uppercase; }
+.skate-trick-buttons button:active, .skate-trick-buttons button[aria-pressed=true] { background:var(--aqua); color:var(--night); }
+@media (max-width: 1000px), (pointer:coarse) {
+  #skate-hud .hud-buttons kbd { display:none; }
+  .skate-line { top:auto; bottom:1rem; left:50%; right:auto; margin:0; }
+  .skate-stats { gap:.25rem .55rem; padding:.34rem .68rem; }
+  .skate-stats strong { font-size:1.24rem; }
+  .ride-best { display:none; }
+  .skate-help { display:none; }
+}
+@media (pointer:coarse) {
+  .skate-line { bottom:calc(var(--touch-controls-height) + .65rem); }
+  .skate-stats { max-width:34vw; left:1rem; bottom:calc(var(--touch-controls-height) + .65rem); }
+}
+@media (max-width: 625px) {
+  .skate-stats { max-width:44vw; left:.66rem; font-size:.65rem; }
+  #skate-hud .hud-buttons button { padding-inline:.36rem; font-size:.68rem; }
+  #skate-hud .location { padding:.34rem; }
+  #skate-hud .location strong { display:none; }
+  #skate-hud .location span { font-size:.71rem; align-self:center; color:var(--ink); }
+  #skate-hud .minimap { top:3.85rem; }
+  #skate-practice, #skate-attempt { top:3.85rem; left:.5rem; width:calc(100vw - 9.9rem); }
+  #skate-practice { grid-template-columns:1fr; gap:.3rem; padding:.48rem; }
+  #skate-practice-skip, #skate-practice-next { grid-column:auto; grid-row:auto; }
+  .skate-line { left:auto; right:.7rem; max-width:46vw; transform:skewX(-8deg); min-width:38vw; padding:.3rem; }
+  #skate-line-tricks { font-size:.69rem; }
+  #skate-desk .ride-challenge { padding:.56rem; }
+  #skate-desk .ride-challenge strong { font-size:.87rem; }
+  .ride-desk-head { flex-wrap:wrap; }
+}
+@media (max-height: 535px) and (orientation:landscape) {
+  #skate-hud .hud-head { top:.5rem; left:.7rem; right:.7rem; }
+  #skate-hud .minimap, #skate-practice, #skate-attempt { top:3.9rem; }
+  #skate-hud .location { padding:.38rem .55rem; }
+  #skate-practice, #skate-attempt { width:min(35vw,18rem); padding:.4rem; }
+  #skate-attempt p { margin-top:.14rem; font-size:.7rem; }
+  #skate-hud .skate-line { top:.6rem; bottom:auto; left:46%; transform:translateX(-50%) skewX(-8deg); padding:0; min-width:0; max-width:25vw; }
+  .skate-stats { max-width:41vw; }
+}

@@ -67,6 +67,10 @@ blender -b --factory-startup --python-exit-code 1 -P blender/create.py -- Ozerki
 blender -b --factory-startup --python-exit-code 1 -P blender/sprig.py -- dist/materials
 blender -b Ozerki-rebuilt.blend --python-exit-code 1 -P blender/esenina.py -- dist/materials dist/Courtyard.blend
 blender -b dist/Courtyard.blend --python-exit-code 1 -P blender/south.py -- dist/South.blend
+node blender/drives.mjs
+blender -b dist/South.blend --python-exit-code 1 -P blender/drives.py -- dist/Through.blend
 ```
+
+Последний шаг вырезает 23 проезда и добавляет обрамления с номерами домов. При изменении трассы в `building-passages.ts` заново собери `dist/drives.json` и примени `drives.py` к сцене до вырезания проездов. Вечернее освещение и фейерверки рассчитывает браузер.
 
 Контуры © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Декорации и оформление вымышлены.

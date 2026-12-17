@@ -10,7 +10,7 @@ import { loggiaFacades } from './loggia-facades'
 import { asphaltStrips, benchPlacement, crossings, crossingWalkway, isMainRoad, outsideRoads, sidewalkLines,
   stripeCorners, walkWidth, zebraClearance, zebraMarkings, zebraWidth } from './street-layout'
 import { districtSky, type SkateSky } from './sky'
-import { atFraction, clipPassageFace, cornerWalkways, crossingIntervals, partitionWall, throughPoint, wallOpenings } from './building-passages'
+import { atFraction, clipPassageFace, cornerWalkways, crossingIntervals, insidePassage, partitionWall, throughPoint, wallOpenings } from './building-passages'
 import { addPassages } from './passages'
 import { wallArt } from './wall-art'
 import { addYardProps } from './yard-props'
@@ -65,7 +65,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
   scene.add(originals)
   const furniture: { x:number; z:number; height:number; yaw?:number; id?:string }[] = []
   const sky = districtSky(scene)
-  sky.set('night')
+  sky.set('evening')
   let bright = false
 
   const terrain = terrainMaterials()
@@ -242,10 +242,13 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
     [x0 - 120, z1 + 120], [x0 - 120, z0 - 120]]], -.02)
   const lawnKinds = new Set(['grass', 'park', 'wood'])
   const routeRoad = district.lines.filter(line => line.name === 'улица Сикейроса')
-  const groundPassageRoutes = [...cornerWalkways,...[...buildingPassages.values()].flat()
-    .filter(passage=>!cornerWalkways.some(route=>route.includes(passage.from)))
+  const tunnels = [...buildingPassages.values()].flat()
+  const groundPassageRoutes = [...cornerWalkways,...tunnels
+    .filter(passage=>!passage.drive && !cornerWalkways.some(route=>route.includes(passage.from)))
     .map(passage=>passage.access??[passage.from,passage.to])]
+  const drives = tunnels.filter(p=>p.drive)
   const clearways = [...groundPassageRoutes.map(points=>({points,kind:'footway',width:undefined})),
+    ...drives.map(p=>({points:[p.from,p.to],kind:'road',width:p.width})),
     ...crossings, ...district.lines.filter(line => line.kind === 'road' ||
     line.kind === 'footway' || line.kind === 'path' || line.kind === 'track' || line.kind === 'tram')]
 
@@ -352,7 +355,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
     instance(canopyMetal, awning, x, 3.73, z, long, 1.11, 1.60, yaw)
   }
 
-  const { finishFacade } = facadeMaterials()
+  const { finishFacade } = facadeMaterials(sky.windows)
   const loggias = loggiaFacades(box)
   const art = wallArt()
   for (const [i, barrier] of barriers.entries()) {
@@ -433,8 +436,10 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
       }
       const [x,z]=throughPoint(passage,(passage.inside[0]+passage.inside[1])/2)
       const yaw=Math.atan2(passage.from[1]-passage.to[1],passage.to[0]-passage.from[0])
-      box(iron,x,cap-.045,z,.61,.09,.27,yaw)
-      box(paper,x,cap-.095,z,.43,.014,.15,yaw)
+      if (!passage.drive) {
+        box(iron,x,cap-.045,z,.61,.09,.27,yaw)
+        box(paper,x,cap-.095,z,.43,.014,.15,yaw)
+      }
     }
     plan?.dispose()
     for (const ring of building.rings) {
@@ -448,7 +453,13 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
         const mx = (x + tx) / 2, mz = (z + tz) / 2
         const outward = inArea([mx + nx * .4, mz + nz * .4], building.rings) ? -1 : 1
         const openings=wallOpenings([x,z],[tx,tz],passageways)
-        const wall=partitionWall(openings)
+        const wall=partitionWall(openings).map(slice=>{
+          const at=atFraction([x,z],[tx,tz],(slice.start+slice.end)/2)
+          const cap=slice.open ? passageways.find(p=>insidePassage(p,at))?.height : undefined
+          return {...slice,cap:cap??0}
+        })
+        const nearOpening=(first:number,last:number)=>openings.some(([lo,hi])=>
+          first/units<hi+.5/length && last/units>lo-.5/length)
         const reconstructed = openings.length===0 && ring === building.rings[0] &&
           loggias(building.id, [x, z], [tx, tz], nx * outward, nz * outward, levels, height, seed + i * 23)
         const phase = (seed + i * 17) % 4
@@ -503,7 +514,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
           }
           if (reconstructed) {
             for (const [j,p] of reconstructed.entries()) piece(j,p.left,p.right,p.low,p.high,p.depth)
-          } else if (!openings.length && layout !== 'metro') {
+          } else if (layout !== 'metro') {
             // Reserve whole ground-floor bays on the facade atlas. Vary scale and
             // baseline within each free panel without crossing a door or mural.
             const count = Math.max(1,Math.floor(length/12))
@@ -511,6 +522,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
             for (let j=0;j<count;j++) {
               const start=Math.floor(j*units/count), end=Math.floor((j+1)*units/count)
               const clear=(k:number) => {
+                if (nearOpening(k,k+1)) return false
                 if (painted && k>=painted.first && k<painted.last) return false
                 const col=(phase+k)%4
                 if (layout==='service') return col%2===1
@@ -532,8 +544,9 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
           const bottom = floor + level * storyHeight
           const top = bottom + storyHeight
           // The top row of the atlas contains entrances and plinths.
-          const row = level === 0 ? 3 : ((seed >>> 4) + level * 11 + i) % 3
-          if (frontage && window && level > 0 && length > 2.8 && (!openings.length || bottom>=2.67)) {
+          // Whole atlas repeats carry a stable floor ID for the evening lights.
+          const row = level === 0 ? 3 : ((seed >>> 4) + level * 11 + i) % 3 + 4*(level + seed%67)
+          if (frontage && window && level > 0 && length > 2.8 && wall.every(slice=>bottom>=slice.cap)) {
             const jambDepth = .13
             const pos = (u: number, v: number, depth = 0): Vertex => [
               T.MathUtils.lerp(x, tx, u / units) - nx * depth * outward,
@@ -569,7 +582,7 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
               if (first === right) return
               for (const slice of wall) {
                 const left=Math.max(first,slice.start*units), rightEdge=Math.min(right,slice.end*units)
-                const base=slice.open?Math.max(bottom,passageways[0]?.height??bottom):bottom
+                const base=Math.max(bottom,slice.cap)
                 if (rightEdge-left<1e-5 || top-base<1e-5) continue
                 const ax=T.MathUtils.lerp(x,tx,left/units), az=T.MathUtils.lerp(z,tz,left/units)
                 const bx=T.MathUtils.lerp(x,tx,rightEdge/units), bz=T.MathUtils.lerp(z,tz,rightEdge/units)
@@ -667,6 +680,15 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
       for (const [index, [x, z]] of points.entries()) tree(x, z, 6.2 + index % 5, buildingSeed(line.id) + index * 8191)
     }
   }
+  // Mapped roads already have asphalt. Only pave the missing links, clipping
+  // them at road edges like the other footpaths.
+  for (const p of drives) {
+    // Continue the entire paved width to the plinth, including the shoulders.
+    const [entry, exit] = p.inside.map(t=>throughPoint(p,t))
+    strip([entry,exit],p.drive==='footway'?walk:serviceRoad,p.width,.047,'main')
+    if (p.drive==='shortcut') strip([p.from,p.to],serviceRoad,4.35,.039,'all')
+    if (p.drive==='footway') strip([p.from,p.to],walk,3.35,.034,'all')
+  }
   for (const route of groundPassageRoutes) {
     const points=route.filter((point,i)=>!i || Math.hypot(point[0]-route[i-1][0],point[1]-route[i-1][1])>.06)
     const normals=points.slice(1).map((b,i)=>{
@@ -752,6 +774,16 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
     if (point.kind === 'bench') bench(point.id,point.at)
   }
   flush(originals)
+  for (const p of drives) {
+    const [a,b] = p.inside
+    const length = Math.hypot(p.from[0]-p.to[0],p.from[1]-p.to[1])
+    const bulbs = Math.max(2,Math.round((b-a)*length/4))
+    const yaw = Math.atan2(p.from[1]-p.to[1],p.to[0]-p.from[0])
+    for (let i=0;i<bulbs;i++) {
+      const [x,z] = throughPoint(p,a+(b-a)*(i+.5)/bulbs)
+      instance(lampHalo,shadeGeometry,x,.077,z,6,1,p.width,yaw)
+    }
+  }
   for (const {x,z,height} of furniture) {
     if (height) instance(lampHalo, shadeGeometry, x, .079, z + 1.66, height * 1.75, 1, height * 1.47)
   }
@@ -855,13 +887,15 @@ export function buildWorld(splitBuildings = false, replacements: readonly string
       return collision.blocked(x,z,y,radius) || (bright && sportCollision.blocked(x,z,y,radius))
     },
     sky,
-    setSkating(skating: boolean, weather: SkateSky = 'day') {
-      sky.set(skating ? weather : 'night')
+    setSkating(skating: boolean, weather: SkateSky = 'evening') {
+      sky.set(skating ? weather : 'evening')
+      lampHalo.opacity = sky.windows.value
+      underpassWalls.emissive.set('#ae8b77')
+      underpassWalls.emissiveIntensity = .065 * sky.windows.value
+      const palette = sky.windows.value > .5 ? ['#898ca8','#7d83a4','#7b86aa','#7784a6'] : skating ? ['#e0e1c3', '#e2e7cb', '#d8ddc8', '#d1dbc1'] : ['#9aab91', '#9eb095', '#8c9f92', '#a3aa92']
+      planting.leaves.forEach((leaf, index) => leaf.color.set(palette[index]))
       if (bright === skating) return
       bright = skating
-      const palette = skating ? ['#e0e1c3', '#e2e7cb', '#d8ddc8', '#d1dbc1'] : ['#9aab91', '#9eb095', '#8c9f92', '#a3aa92']
-      planting.leaves.forEach((leaf, index) => leaf.color.set(palette[index]))
-      lampHalo.opacity = skating ? 0 : 1
       signs.forEach(sign => { sign.visible = !skating })
       if (skating) markers.forEach(marker => { marker.visible = false })
     },

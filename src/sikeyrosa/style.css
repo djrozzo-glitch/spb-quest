@@ -17,6 +17,7 @@ body { margin: 0; overflow: hidden; }
 body, html, #game, #view { width: 100%; height: 100%; }
 #view, #game { position: fixed; inset: 0; }
 #view { touch-action: none; }
+#view.riding, #skate-hud.keyboard-ride * { cursor: none; }
 #view canvas { display: block; width: 100%; height: 100%; }
 #game { pointer-events: none; }
 button, a { font: inherit; }

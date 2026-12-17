@@ -284,7 +284,37 @@ function paintBay(ctx: CanvasRenderingContext2D, layout: Layout, finish: Finish,
   }
 }
 
-export function facadeMaterials() {
+// Preserve the photographed curtains and dark mullions inside each lit bay.
+// vMapUv includes the atlas repeat, so the hash stays fixed as the camera moves.
+function apartmentLights(material: T.MeshStandardMaterial, layout: Layout, intensity: {value:number}) {
+  const opening = upperWindow(layout)
+  if (!opening) return
+  const {width, y, height} = opening
+  material.customProgramCacheKey = () => 'windows-' + layout
+  material.onBeforeCompile = shader => {
+    shader.uniforms.lightsOn = intensity
+    shader.uniforms.pane = { value: new T.Vector3((width-12)/512, 1-(y+height-5)/256, 1-(y+5)/256) }
+    shader.fragmentShader = 'uniform float lightsOn; uniform vec3 pane;\n' + shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        vec2 bay = vMapUv * 4.;
+        vec2 local = fract(bay);
+        if (lightsOn > 0. && bay.y > 4. && abs(local.x-.5) < pane.x && local.y>pane.y && local.y<pane.z) {
+          vec3 seed = fract(floor(bay).xyx * vec3(.1031,.103,.0973));
+          seed += dot(seed, seed.yzx + 33.33);
+          float lamp = fract((seed.x + seed.y) * seed.z);
+          if (lamp > .74) {
+            vec3 tint = mix(vec3(1.,.78,.52),vec3(1.,.38,.092),fract(lamp*21.));
+            float shade = 1.-smoothstep(.085,.27,sampledDiffuseColor.g);
+            totalEmissiveRadiance += lightsOn * (.19 + .81*fract(lamp*43.))
+              * tint * shade * (.64 + local.y*.62);
+          }
+        }
+      `)
+  }
+}
+
+export function facadeMaterials(lights: {value:number}) {
   const source = Promise.all([loadSurface(masonryUrl), loadSurface(fittingsUrl)])
   const balconyMap = canvasTexture(256, 256, ctx => {
     ctx.fillStyle = '#8b8783'
@@ -327,6 +357,7 @@ export function facadeMaterials() {
         map.needsUpdate = true
       })
       material = new T.MeshStandardMaterial({ map, roughness: .91, side: T.DoubleSide, vertexColors: true })
+      apartmentLights(material, layout, lights)
       material.name = 'Residential facade atlas ' + key
       cache.set(key, material)
     }

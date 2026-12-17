@@ -1,19 +1,19 @@
 /// <reference types="vite/client" />
 import * as T from 'three'
-import plumeUrl from './assets/horizon-plume.webp?inline'
+import { fireworks } from './fireworks'
 import courtyardSky from './assets/esenina-sky.jpg?inline'
 
 const skies = {
-  night: { top: '#395477', horizon: '#748491', mist: '#506574', clouds: '#95a3af', shade: '#61717e', sunlight: '#f5c3a7',
-    ambient: '#b5d0e5', ground: '#64676d', ambientPower: 1.26, direct: .71, haze: .0026, elevation: .23, cover: .49, glow: .36, plume: '#a5b1c6', opacity: .73 },
+  evening: { top: '#101337', horizon: '#df8890', mist: '#69638d', clouds: '#876390', shade: '#35315a', sunlight: '#ffac90',
+    ambient: '#9aaee6', ground: '#78709b', ambientPower: 1.33, direct: .7, haze: .0031, elevation: .24, cover: .45, glow: .23 },
   day: { top: '#307bb9', horizon: '#d3e2e8', mist: '#bdd3db', clouds: '#fff3e5', shade: '#8fa7bb', sunlight: '#ffe1b2',
-    ambient: '#dae9ff', ground: '#938879', ambientPower: 1.77, direct: 2.69, haze: .0029, elevation: .78, cover: .54, glow: .48, plume: '#f0d7c7', opacity: .82 },
+    ambient: '#dae9ff', ground: '#938879', ambientPower: 1.77, direct: 2.69, haze: .0029, elevation: .78, cover: .54, glow: .48 },
   dusk: { top: '#536f9e', horizon: '#e3b69a', mist: '#c49f93', clouds: '#ffcb9f', shade: '#7a748f', sunlight: '#ffc18f',
-    ambient: '#b0c7ec', ground: '#776762', ambientPower: 1.38, direct: 1.76, haze: .00195, elevation: .13, cover: .46, glow: .81, plume: '#f1a786', opacity: .88 },
+    ambient: '#b0c7ec', ground: '#776762', ambientPower: 1.38, direct: 1.76, haze: .00195, elevation: .13, cover: .46, glow: .81 },
   overcast: { top: '#778a9b', horizon: '#c1ced0', mist: '#a1b4bb', clouds: '#e0e4e0', shade: '#78858f', sunlight: '#cfdae1',
-    ambient: '#d5e2e7', ground: '#777975', ambientPower: 1.95, direct: .57, haze: .0023, elevation: .54, cover: .30, glow: .12, plume: '#b6bec7', opacity: .68 },
+    ambient: '#d5e2e7', ground: '#777975', ambientPower: 1.95, direct: .57, haze: .0023, elevation: .54, cover: .30, glow: .12 },
 }
-export type SkateSky = Exclude<keyof typeof skies, 'night'>
+export type SkateSky = keyof typeof skies
 
 export function districtSky(scene: T.Scene) {
   const background = new T.Color()
@@ -32,25 +32,28 @@ export function districtSky(scene: T.Scene) {
   sun.shadow.normalBias = .026
   sun.shadow.radius = 1.5
   scene.add(hemisphere, sun, sun.target)
+  // Two hooded fixtures from the Blender skate park. No per-light shadow maps.
+  const courtLights = [[557.27,-83.8],[584.7,-99.44]].map(([x,z])=>{
+    const light = new T.SpotLight(0xffe3c9, 0, 31, .87, .65)
+    light.position.set(x,7.85,z)
+    light.target.position.set(x,0,-92)
+    scene.add(light,light.target)
+    return light
+  })
 
-  const ready = { value: 0 }
+  const bursts = fireworks(scene, mobile)
+  const windows = { value: 0 }
   const summer = new T.TextureLoader().load(courtyardSky)
   summer.colorSpace = T.SRGBColorSpace
   summer.wrapS = T.RepeatWrapping
-  const plumeMap = new T.TextureLoader().load(plumeUrl, () => { ready.value = 1 })
-  plumeMap.colorSpace = T.SRGBColorSpace
-  const plumeOrigin = new T.Vector3(3250, 360, -820)
   const lightRotation = new T.Quaternion()
-  const up = new T.Vector3(0, 1, 0)
   const uniforms = {
     top: { value: new T.Color() }, horizon: { value: new T.Color() },
     clouds: { value: new T.Color() }, shade: { value: new T.Color() }, sunlight: { value: new T.Color() },
     direction: { value: new T.Vector3() },
     cover: { value: 0 }, glow: { value: 0 }, drift: { value: 0 },
     summer: { value: summer }, courtyard: { value: 0 },
-    plumeMap: { value: plumeMap }, plumeColor: { value: new T.Color() }, plumeReady: ready,
-    plumeDirection: { value: new T.Vector3() }, plumeRight: { value: new T.Vector3() }, plumeUp: { value: new T.Vector3() },
-    plumeExtent: { value: new T.Vector2() }, plumeOpacity: { value: 0 },
+    evening: { value: 0 },
   }
   const dome = new T.Mesh(new T.SphereGeometry(1100, 28, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false, uniforms,
@@ -68,10 +71,7 @@ export function districtSky(scene: T.Scene) {
       uniform float cover, glow, drift;
       uniform sampler2D summer;
       uniform float courtyard;
-      uniform sampler2D plumeMap;
-      uniform vec3 plumeColor, plumeDirection, plumeRight, plumeUp;
-      uniform vec2 plumeExtent;
-      uniform float plumeReady, plumeOpacity;
+      uniform float evening;
       float hash(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * .1031);
         q += dot(q, q.yzx + 33.33);
@@ -97,23 +97,22 @@ export function districtSky(scene: T.Scene) {
         vec3 vapour = mix(shade, clouds, .27 + .70 * rim);
         vapour = mix(vapour, horizon, .26 * (1. - smoothstep(.06, .34, altitude)));
         sky = mix(sky, vapour, cloud * .97);
+        if (evening > .5) {
+          float dusk = exp(-altitude*9.);
+          vec3 high = mix(vec3(.085,.096,.305), top, smoothstep(.08,.51,altitude));
+          sky = mix(high, horizon, dusk);
+          sky += sunlight * dusk * (.08 + .52 * pow(facing, 5.));
+          sky = mix(sky, mix(shade, clouds, rim*dusk*1.8), cloud*.78);
+          vec2 stars = view.xz * (260./(view.y+1.15));
+          float st = hash(floor(stars));
+          sky += step(.994,st) * smoothstep(.08,.43,altitude)
+            * (1.-cloud) * exp(-42.*dot(fract(stars)-.5,fract(stars)-.5)) * .65;
+        }
         if (courtyard > 0.) {
           vec2 uv = vec2(.5 + atan(view.x, -view.z) / 6.2831853,
                          .5 + asin(clamp(view.y, -1., 1.)) / 3.14159265);
           vec3 skyPhoto = texture2D(summer, uv).rgb;
           sky = mix(sky, skyPhoto, courtyard * smoothstep(.015,.14,altitude));
-        }
-        float plumeDepth = dot(view, plumeDirection);
-        if (plumeDepth > .87 && plumeReady > .5) {
-          vec2 uv = vec2(dot(view, plumeRight), dot(view, plumeUp)) / (plumeExtent * plumeDepth) + .5;
-          if (all(greaterThan(uv, vec2(0.))) && all(lessThan(uv, vec2(1.)))) {
-            uv.x += sin(uv.y * 19. - drift * .31) * .0019 * sin(uv.y * 3.1416);
-            vec4 plume = texture2D(plumeMap, uv);
-            float visibility = smoothstep(.003, .064, altitude);
-            vec3 smoke = mix(mix(plume.rgb, plume.rgb * plumeColor, .63), horizon, .47 - .31 * visibility);
-            float alpha = plume.a * plumeOpacity * visibility * (1. - cloud * .15);
-            sky = mix(sky, smoke, alpha);
-          }
         }
         gl_FragColor = vec4(sky, 1.);
         #include <colorspace_fragment>
@@ -128,13 +127,18 @@ export function districtSky(scene: T.Scene) {
   let current: keyof typeof skies | undefined
   let reflectors = new Set<T.MeshStandardMaterial>()
   function updateReflections() {
-    const power = current === 'night' ? .19 : current === 'dusk' ? .62 : current === 'overcast' ? .78 : 1.24
+    const power = current === 'evening' ? .16 : current === 'dusk' ? .62 : current === 'overcast' ? .78 : 1.24
     for (const material of reflectors) {
       const glass = /^(Триплекс|Окно)/.test(material.name)
+      if (material.name === 'Окно • 656563' || material.name === 'Окно • 8b918e') {
+        material.emissive.set(material.name.endsWith('656563') ? '#ffad57' : '#ffe4ba')
+        material.emissiveIntensity = windows.value * (material.name.endsWith('656563') ? .8 : .39)
+      }
       material.envMapIntensity = power * (glass ? 2.45 : 1)
     }
   }
   return {
+    windows,
     setReflectors(materials: Set<T.MeshStandardMaterial>) {
       reflectors = materials
       updateReflections()
@@ -142,13 +146,14 @@ export function districtSky(scene: T.Scene) {
     set(key: keyof typeof skies) {
       if (current === key) return
       current = key
+      uniforms.evening.value = key === 'evening' ? 1 : 0
+      windows.value = key === 'dusk' ? .29 : uniforms.evening.value
+      for (const light of courtLights) light.intensity = 158 * windows.value
       updateReflections()
       const preset = skies[key]
       for (const color of ['top', 'horizon', 'clouds', 'shade', 'sunlight'] as const) uniforms[color].value.set(preset[color])
       uniforms.cover.value = preset.cover
       uniforms.glow.value = preset.glow
-      uniforms.plumeColor.value.set(preset.plume)
-      uniforms.plumeOpacity.value = preset.opacity
       sun.position.set(-.48, preset.elevation, .76).normalize().multiplyScalar(110)
       sun.shadow.intensity = key === 'day' ? .92 : key === 'dusk' ? .71 : .46
       uniforms.direction.value.copy(sun.position).normalize()
@@ -178,12 +183,7 @@ export function districtSky(scene: T.Scene) {
         sun.intensity = skies.day.direct + local * .27
       }
       uniforms.drift.value = reducedMotion ? 0 : seconds
-      const bearing = uniforms.plumeDirection.value.copy(plumeOrigin).sub(camera.position)
-      const distance = Math.max(1, bearing.length())
-      bearing.divideScalar(distance)
-      uniforms.plumeRight.value.crossVectors(bearing, up).normalize()
-      uniforms.plumeUp.value.crossVectors(uniforms.plumeRight.value, bearing)
-      uniforms.plumeExtent.value.set(780 / distance, 770 / distance)
+      bursts(camera, seconds, !reducedMotion && (current === 'evening' || current === 'dusk'))
     },
   }
 }

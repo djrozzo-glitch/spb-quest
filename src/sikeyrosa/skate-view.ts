@@ -177,14 +177,14 @@ export function skateView(scene: T.Scene, pavement: T.Material, blocked: Blocked
     const rise = (view === 'low' ? .94 : 2.36) + speed * .055
     for (let sample = 1; sample <= 15; sample++) {
       const t = sample / 15
-      if (blocked(board.x + mx * distance * t, board.z + mz * distance * t, board.y + 1.12 + (rise - 1.12) * t, .19)) {
+      if (blocked(board.x + mx * distance * t, board.z + mz * distance * t, board.y + 1.12 + (rise - 1.12) * t + .18, .19)) {
         reach = Math.max(.06, (sample - 1) / 15)
         break
       }
     }
-    cameraPoint.set(board.x + mx * distance * reach, board.y + rise, board.z + mz * distance * reach)
+    cameraPoint.set(board.x + mx * distance * reach, board.y + 1.12 + (rise - 1.12) * reach, board.z + mz * distance * reach)
     camera.position.lerp(cameraPoint, immediate ? 1 : 1 - Math.exp(-dt * 10))
-    if (blocked(camera.position.x, camera.position.z, camera.position.y, .19)) camera.position.copy(cameraPoint)
+    if (blocked(camera.position.x, camera.position.z, camera.position.y + .18, .19)) camera.position.copy(cameraPoint)
     camera.lookAt(board.x - Math.sin(direction) * 1.38, board.y + (view === 'low' ? 1.18 : 1.02), board.z - Math.cos(direction) * 1.38)
   }
 

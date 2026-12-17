@@ -3,32 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1b292d">
+<meta name="theme-color" content="#100e22">
 <meta name="description" content="Скейт по Озеркам. Свободное катание, уличные линии и испытания на Сикейроса летом 2007 года.">
-<title>Сикейроса — скейт и «Кассета до полуночи»</title>
+<title>Озерки 2007 — скейт и «Кассета до полуночи»</title>
 </head>
 <body>
 <div id="view"><canvas id="street-map" aria-label="Вид улицы сверху" hidden></canvas></div>
 <main id="game">
   <section id="intro" class="screen intro" aria-labelledby="title">
     <div class="intro-card">
-      <p class="eyebrow"><span></span> Озерки · лето 2007</p>
-      <h1 id="title">Кассета<br>до полуночи</h1>
-      <p class="introduction">На кассете записались звуки, которых никто не помнит. Собери две стороны ленты по дороге от «Озерков» до Художников. Кто-то из дворовых обитателей узнает запись.</p>
-      <div class="actions">
-        <button id="start-skate" class="skate-primary">Кататься на скейте</button>
-        <button id="start-quest" class="primary">Начать квест</button>
-        <button id="free-walk">Свободная прогулка</button>
+      <div class="cover-logo">
+        <p class="district-name">Санкт-Петербург</p>
+        <h1 id="title">Озерки</h1>
+        <div class="cover-sub"><span>Уличный скейт</span><b>2007</b></div>
       </div>
-      <p class="keyboard-hint">Шесть скейт-заданий, свободное катание и находки во дворах.</p>
+      <nav class="mode-list" aria-label="Режим игры">
+        <button id="start-skate"><span>Кататься</span><small>Свободный заезд и задания</small></button>
+        <button id="start-quest"><span>Квест</span><small>Кассета до полуночи</small></button>
+        <button id="free-walk"><span>Прогулка</span><small>Пешком по району</small></button>
+      </nav>
       <p id="fallback-notice" class="secondary" role="status" hidden>На этом устройстве включён вид сверху. Весь квест доступен на карте.</p>
-      <footer class="credit">
+    </div>
+    <footer class="credit">
+        <span class="keyboard-hint"><kbd>↑ ↓</kbd> Выбор　 <kbd>Enter</kbd> Играть</span>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
         <a href="https://commons.wikimedia.org/wiki/File:Ozerki_metrostation_-_Pavilion.jpg" target="_blank" rel="noopener noreferrer">Озерки, фото 2007</a>
         <a href="https://djrozzo-glitch.github.io/spb-quest/">Квест «Моховая»</a>
-      </footer>
-      <p class="secondary">Вымышленный сюжет на основе современной карты.</p>
-    </div>
+    </footer>
   </section>
 
   <div id="hud" hidden>
@@ -58,12 +59,12 @@
 
   <div id="skate-hud" hidden>
     <header class="hud-head">
-      <div class="location skate-location"><strong>ОЗЕРКИ / СКЕЙТ</strong><span id="skate-location">Площадка у Есенина</span></div>
+      <div class="location skate-location"><strong>ОЗЕРКИ / 2007</strong><span id="skate-location">Площадка у Есенина</span></div>
       <div class="hud-buttons">
         <button id="skate-challenges">Задания <kbd>J</kbd></button>
         <button id="skate-map">Карта <kbd>M</kbd></button>
         <button id="skate-camera-button" aria-label="Сменить камеру" title="Сменить камеру · V">Вид <kbd>V</kbd></button>
-        <button id="skate-pause-button" aria-label="Пауза катания">Пауза</button>
+        <button id="skate-pause-button" aria-label="Пауза катания">Пауза <kbd>Esc</kbd></button>
       </div>
     </header>
     <div class="minimap"><canvas id="skate-minimap" aria-label="Карта площадок"></canvas><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>
@@ -116,7 +117,7 @@
 
   <section id="skate-pause" class="screen modal" aria-labelledby="skate-pause-title" hidden>
     <div class="panel skate-panel">
-      <h2 id="skate-pause-title">Пауза катания</h2>
+      <h2 id="skate-pause-title">Пауза</h2>
       <p>Свяжи трюки в линию. Если после приземления немного проехать, очки добавятся к счёту.</p>
       <div class="actions">
         <button id="skate-resume" class="skate-primary">Продолжить кататься</button>
@@ -130,7 +131,7 @@
       <div class="ride-settings">
         <div>
           <label for="skate-weather">Небо</label>
-          <select id="skate-weather"><option value="day">Солнечно</option><option value="overcast">Пасмурно</option><option value="dusk">Закат</option></select>
+          <select id="skate-weather"><option value="evening">Поздний вечер</option><option value="day">Солнечно</option><option value="overcast">Пасмурно</option><option value="dusk">Закат</option></select>
         </div>
         <div>
           <label for="skate-camera">Камера</label>

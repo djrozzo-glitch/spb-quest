@@ -8,6 +8,7 @@ export type GroundPassage = {
   height: number
   inside: readonly [number, number]
   access?: Point[]
+  drive?: 'road' | 'footway' | 'shortcut'
 }
 type Interval = [number, number]
 type Contains = (point: Point, rings: Point[][]) => boolean
@@ -26,7 +27,8 @@ export function crossingIntervals(a: Point, b: Point, rings: Point[][], contains
     if (Math.abs(cross)<1e-8) continue
     const t=((x-a[0])*tz-(z-a[1])*tx)/cross
     const u=((x-a[0])*dz-(z-a[1])*dx)/cross
-    if (t>0 && t<1 && u>=0 && u<=1 && !breaks.some(value=>Math.abs(value-t)<1e-7)) breaks.push(t)
+    // At a shared vertex both edges can miss by a few floating-point ulps.
+    if (t>0 && t<1 && u>=-1e-8 && u<=1+1e-8 && !breaks.some(value=>Math.abs(value-t)<1e-7)) breaks.push(t)
   }
   breaks.sort((a,b)=>a-b)
   return breaks.slice(1).flatMap((hi,i) => {
@@ -109,10 +111,22 @@ const cornerRoute: Point[][] = [
 ]
 export const cornerWalkways=cornerRoute
 
-export function groundPassages(buildings: Building[], lines: Line[], contains: Contains) {
+// Shortcuts in the game. Both ends are on existing lanes, away from porches,
+// the fenced court and the run-up to the bank. Coordinates are in metres.
+const shortcuts: [string,Point,Point][] = [
+  ['way/23375691', [650.7,-181.6], [647.35,-216.5]],  // 12, north return
+  ['way/105584191', [778,-133.79], [781.8,-95.89]], // 12, east tower
+  ['way/23156958', [658.4,-20.8], [693.8,-24.3]],  // 15, north corner
+  ['way/23156958', [663.5,28.3], [698.4,24.8]],    // 15, diagonal wing
+  ['way/23268767', [1009.8,-51.2], [977.46,-48]],  // 21, west and east returns
+  ['way/23268767', [1137.6,-47.6], [1170.3,-50.8]],
+  ['way/23376163', [307,62.5], [310.8,99.93]],     // 7, south return
+]
+
+export function groundPassages(buildings: Building[], lines: Line[], contains: Contains, limits: readonly number[]) {
   const result=new Map<string,GroundPassage[]>()
   const routes=lines.filter(line=>['footway','path','pedestrian','cycleway','road'].includes(line.kind))
-    .flatMap(line=>line.points.slice(1).map((end,i)=>[line.points[i],end] as const))
+    .flatMap(line=>line.points.slice(1).map((end,i)=>[line.points[i],end,line.kind] as const))
   function nearPath(point: Point,radius: number) {
     return routes.some(([a,b])=>{
       if (point[0]<Math.min(a[0],b[0])-radius || point[0]>Math.max(a[0],b[0])+radius ||
@@ -145,7 +159,8 @@ export function groundPassages(buildings: Building[], lines: Line[], contains: C
     }
     return match
   }
-  function add(building: Building,a: Point,b: Point,limit: number, source: 'mapped' | 'corner' | 'authored' = 'mapped') {
+  function add(building: Building,a: Point,b: Point,limit: number, source: 'mapped' | 'corner' | 'authored' = 'mapped',
+    drive?: GroundPassage['drive']) {
     const length=distance(a,b)
     if (length<5 || length>67) return false
     const sections=crossingIntervals(a,b,building.rings,contains)
@@ -156,13 +171,18 @@ export function groundPassages(buildings: Building[], lines: Line[], contains: C
     const from=source==='authored'?a:atFraction(a,b,Math.max(0,start-3.7/length))
     const to=source==='authored'?b:atFraction(a,b,Math.min(1,end+3.7/length))
     const span=crossingIntervals(from,to,building.rings,contains)[0]
-    const passage:GroundPassage={building:building.id,from,to,width,height:headroom,inside:span}
+    const passage:GroundPassage={building:building.id,from,to,inside:span,drive,
+      width:drive==='road'?4.9:drive==='shortcut'?5:width, height:drive?3.02:headroom}
     const middle=throughPoint(passage,(span[0]+span[1])/2)
     if (previous.some(other=>distance(middle,throughPoint(other,(other.inside[0]+other.inside[1])/2))<8)) return false
-    if (![0,1].every(t=>[-1.45,0,1.45].every(side=>{
+    const margin=drive ? passage.width/2 : 1.45
+    if (![0,1].every(t=>[-margin,0,margin].every(side=>{
       const point=throughPoint(passage,t,side)
-      return !contains(point,building.rings) && !otherBuilding(building,point)
+      return point[0]>limits[0]+.5 && point[0]<limits[2]-.5 && point[1]>limits[1]+.5 && point[1]<limits[3]-.5 &&
+        !contains(point,building.rings) && !otherBuilding(building,point)
     }))) return false
+    if (drive && ![-margin,margin].every(side=>crossingIntervals(throughPoint(passage,0,side),
+      throughPoint(passage,1,side),building.rings,contains).length===1)) return false
     if (source==='corner') passage.access=[attachToPath(building,from),from,to,attachToPath(building,to)]
     result.set(building.id,[...previous,passage])
     return true
@@ -172,6 +192,28 @@ export function groundPassages(buildings: Building[], lines: Line[], contains: C
     const way=cornerWalkways[0]
     add(block,way[2],way[3],22,'authored')
     add(block,way[4],way[5],22,'authored')
+  }
+  for (const [id,a,b] of shortcuts) {
+    const building=eligible.find(b=>b.id===id)
+    if (building) add(building,a,b,21,'authored','shortcut')
+  }
+  // A mapped tunnel is often a separate way whose first and last nodes
+  // coincide with facade vertices. Give it a landing outside each wall
+  // before testing intersections, including nodes shared by multiple ways.
+  for (const {building,left,right,north,south} of bounds) {
+    if (!['apartments','residential'].includes(building.kind)) continue
+    const vertex=(p:Point)=>building.rings.some(r=>r.some(([x,z])=>x===p[0] && z===p[1]))
+    for (const [a,b,kind] of routes) {
+      if (kind!=='road' && kind!=='footway') continue
+      if (a[0]<left || a[0]>right || a[1]<north || a[1]>south || !vertex(a) || !vertex(b)) continue
+      const len=distance(a,b)
+      if (len<6 || len>21) continue
+      const from=atFraction(a,b,-4/len), to=atFraction(a,b,1+4/len)
+      const cuts=crossingIntervals(from,to,building.rings,contains)
+      if (cuts.length!==1 || Math.abs(cuts[0][0]*(len+8)-4)>.12 ||
+        Math.abs((1-cuts[0][1])*(len+8)-4)>.12) continue
+      add(building,from,to,21,'mapped',kind)
+    }
   }
   for (const {building,left,right,north,south} of bounds) {
     if (right-left<8 || south-north<8 || building.id===hospital) continue

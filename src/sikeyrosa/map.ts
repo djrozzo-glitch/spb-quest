@@ -87,7 +87,11 @@ function makeAtlas() {
   ctx.lineWidth=2.1
   for (const route of cornerWalkways) path(ctx,route)
   for (const passages of buildingPassages.values()) {
-    for (const passage of passages) path(ctx,passage.access??[passage.from,passage.to])
+    for (const p of passages) {
+      ctx.lineWidth=p.drive ? p.width-.45 : 2.1
+      ctx.strokeStyle=p.drive ? '#e5c694' : '#b1ada0'
+      path(ctx,p.access??[p.from,p.to])
+    }
   }
   for (const car of parkedCars) {
     const { profile, width } = carShapes[car.type]

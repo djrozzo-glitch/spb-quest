@@ -5,7 +5,7 @@ export async function verifyStreets(nodes, vertices, parks) {
   const server = await createServer({configFile:false, server:{middlewareMode:true,hmr:false,ws:false},
     optimizeDeps:{noDiscovery:true}})
   try {
-    const {district} = await server.ssrLoadModule('/src/sikeyrosa/district.ts')
+    const {district, buildingPassages} = await server.ssrLoadModule('/src/sikeyrosa/district.ts')
     const {createStreetCollision} = await server.ssrLoadModule('/src/sikeyrosa/street-collision.ts')
     const {asphaltStrips, stripeCorners, zebraMarkings, crossingWalkway, benchPlacement, placeTrafficSignals} =
       await server.ssrLoadModule('/src/sikeyrosa/street-layout.ts')
@@ -98,6 +98,35 @@ export async function verifyStreets(nodes, vertices, parks) {
       }
     }
     const {startSkate, southYard, updateSkate} = await server.ssrLoadModule('/src/sikeyrosa/skate.ts')
+    const {throughPoint} = await server.ssrLoadModule('/src/sikeyrosa/building-passages.ts')
+    const drives = [...buildingPassages.values()].flat().filter(p=>p.drive)
+    const portals = nodes.filter(n=>n.extras.drive_house)
+    assert.ok(drives.length >= 23)
+    assert.equal(drives.length,portals.length)
+    for (const p of drives) {
+      const match = portals.find(n=>n.extras.drive_house===p.building &&
+        Math.hypot(n.translation[0]-p.from[0],n.translation[2]-p.from[1])<.001)
+      const length = Math.hypot(p.from[0]-p.to[0],p.from[1]-p.to[1])
+      assert.ok(match && Math.abs(match.extras.drive_width-p.width)<.001 &&
+        Math.abs(match.extras.drive_length-length)<.001,'Misaligned drive at '+p.building)
+      for (const across of [.5-p.width/2,0,p.width/2-.5]) {
+        for (let at=0;at<=length;at+=.2) {
+          const [x,z] = throughPoint(p,at/length,across)
+          assert.ok(!collision.blocked(x,z,0,.33),'Drive at '+[p.building,x,z])
+        }
+      }
+      for (const side of [0,1]) {
+        const [x,z] = throughPoint(p,side)
+        const [tx,tz] = throughPoint(p,1-side)
+        const yaw = Math.atan2(x-tx,z-tz)
+        const board = Object.assign(startSkate(),{x,z,yaw,clearX:x,clearZ:z,speed:9})
+        for (let i=0;i<length*10 && Math.hypot(board.x-tx,board.z-tz)>.25;i++) {
+          updateSkate(board,{push:true,steer:0,reverse:false},1/60,collision.blocked)
+        }
+        assert.ok(Math.hypot(board.x-tx,board.z-tz)<=.25,'Cannot traverse '+p.building+' from '+[x,z])
+      }
+    }
+    console.log('Verified',drives.length,'drives in both directions')
     for (const hz of [30,60,120]) {
       const board = Object.assign(startSkate(),southYard,{clearX:southYard.x,clearZ:southYard.z})
       let spin = false
